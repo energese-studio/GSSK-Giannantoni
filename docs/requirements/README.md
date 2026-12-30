@@ -1,7 +1,7 @@
 # Requirements baseline — Giannantoni kernel
 
 This directory specifies what the Giannantoni kernel (`bin/giannantoni_sim` and the library units
-behind it) must do, and how each requirement is proven. [PLAN.md](https://github.com/energese-project/GSSK-Giannantoni/blob/main/PLAN.md)
+behind it) must do, and how each requirement is proven. [PLAN.md](https://github.com/energese-studio/GSSK-Giannantoni/blob/main/PLAN.md)
 decides *how and in what order* to build it; this baseline decides *what counts as built*. Where the
 two disagree, this baseline wins and the plan is revised.
 
@@ -79,6 +79,6 @@ requirement, an orphan test, or an unbacked `implemented` claim impossible to me
 ## Changing the baseline
 
 A change to a requirement is a PR that edits it here, explains why in
-[PLANLOG.md](https://github.com/energese-project/GSSK-Giannantoni/blob/main/PLANLOG.md), and — when it
+[PLANLOG.md](https://github.com/energese-studio/GSSK-Giannantoni/blob/main/PLANLOG.md), and — when it
 changes engine semantics — lands its ADR first. A departure from a printed source equation needs a
 probe in `docs/sources/probes/` and an entry in PLAN §5 before any requirement may rely on it.

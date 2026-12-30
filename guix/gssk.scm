@@ -186,7 +186,7 @@
                 (for-each (lambda (f) (install-file (string-append "dist/" f) dir))
                           '("gssk.wasm" "gssk.js" "gssk.d.ts"))))))))
     (native-inputs (list clang-21 lld-21 node wasi-libc wasm32-compiler-rt-builtins))
-    (home-page "https://github.com/energese-project/GSSK-Giannantoni")
+    (home-page "https://github.com/energese-studio/GSSK-Giannantoni")
     (synopsis "GSSK kernel as WebAssembly, with its ES module loader")
     (description "The General Systems Simulation Kernel compiled to wasm32-wasip1.")
     (license license:expat)))

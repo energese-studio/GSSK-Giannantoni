@@ -6,7 +6,9 @@ All notable changes to GSSK are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
-### Added
+### Changed
+
+- **Links now name the `energese-studio` organisation, which `energese-project` was renamed to.** The README's badge, install command and citation, `CITATION.cff`, `package.json`, the docs site, the Guix recipe and this changelog's compare links are updated. GitHub forwards the old repository addresses only until someone else takes the old name, and does not forward GitHub Pages addresses. Older entries below keep the name that was current when they were written, and the `energese-project.github.io` repository is still called that.
 
 ---
 
@@ -304,13 +306,13 @@ All notable changes to GSSK are documented here. The format follows [Keep a Chan
 
 - **`make docs-build-container`: the CI documentation build, run locally.** It mirrors the "Documentation builds" job in `deploy.yml` step for step — Node 20 from a container (the Apple `container` CLI), `npm install`, `npm run docs:build`, and the two checks that the theme's design tokens were inlined — so a docs change can be verified on a host without Node before it is pushed. Listed in `CLAUDE.md` beside the other containerised targets.
 
-- **A plan for implementing Giannantoni's IDC and Maximum Ordinality Principle, test-first, from the sources** ([PLAN.md](https://github.com/energese-project/GSSK-Giannantoni/blob/main/PLAN.md), reasoning in [PLANLOG.md](https://github.com/energese-project/GSSK-Giannantoni/blob/main/PLANLOG.md)). It records what the Giannantoni engine actually does today, closes every design question from the 2002–2023 sources, registers ten errata in those sources with the probe that decides each (`docs/sources/probes/`), and audits the repository's own process for ways a build can go green without the mathematics being implemented. Extracted text and equation pages of the two CC BY 4.0 papers are under `docs/sources/cc-by/`. No engine behaviour changes.
+- **A plan for implementing Giannantoni's IDC and Maximum Ordinality Principle, test-first, from the sources** ([PLAN.md](https://github.com/energese-studio/GSSK-Giannantoni/blob/main/PLAN.md), reasoning in [PLANLOG.md](https://github.com/energese-studio/GSSK-Giannantoni/blob/main/PLANLOG.md)). It records what the Giannantoni engine actually does today, closes every design question from the 2002–2023 sources, registers ten errata in those sources with the probe that decides each (`docs/sources/probes/`), and audits the repository's own process for ways a build can go green without the mathematics being implemented. Extracted text and equation pages of the two CC BY 4.0 papers are under `docs/sources/cc-by/`. No engine behaviour changes.
 
 - **Divide and subtract are actions of the interaction module** ([ADR 0016](adr/0016-interaction-actions.md)), so Odum's Fig. 2.6(d) and (e) can be written as modules and not only as the `ratio` and `subtract` pathway laws ADR 0012 is retiring. A work gate's `module` block takes `action`: `multiply` (the default, so every existing gate is unchanged), `divide` (`F = k · Q_energy / max(Q_control, ε)`) or `subtract` (`F = max(0, k · (Q_energy − Q_control))`). Both new actions take exactly one control; an unknown action, a non-string one, or `action` on any module but an interaction is a load error. The subtracting action's crossing is located as an event, as a switch's is, so each side is solved exactly. Tests check each module form against its closed form and against the pathway law it replaces, and that its control is drawn under ADR 0017 — including that a clamped subtract draws nothing.
 
 - **`make dev`: run any example model in the browser, on the release toolchain.** Vite serves `dev/`, a page that runs `examples/*.json` through `dist/gssk.js` and charts and tabulates the result, from a long-lived container hosting Guix. Node comes from the pinned Guix (`guix/dev.scm`) and `gssk.wasm` from the release recipe (`make wasm-guix`), so the page runs the bytes a release ships; the host needs only the `container` CLI. This is the loader's first browser test: headless Chromium ran all 23 valid examples, and `invalid_model.json` showed the kernel's own error message. `package-lock.json` is now committed, pinning npm packages by hash.
 
-- **Tagged releases ship a `gssk.wasm` built by Guix, reproducible bit for bit.** [`guix/`](https://github.com/energese-project/GSSK-Giannantoni/blob/main/guix/README.md) pins Guix (`channels.scm`) and builds wasi-libc, wasm32 compiler-rt and the kernel from pinned source (`gssk.scm`), through the Makefile's own `make wasm` and `make test-wasm`. On each version tag CI builds it on x86_64 and aarch64, requires identical bytes and a passing `guix build --check`, and releases that `gssk.wasm` with `gssk-guix.sha256` and the recipe. On demand (`pack-toolchain`), it also packs the toolchain — clang 21, wasi-libc, make and Node, relocatable so `make wasm-toolchain TC=…` rebuilds the identical file on any x86_64 Linux without Guix; at ~450 MB it is not attached to releases for now. Verified before adoption: unpacked in a Debian container with no Guix, the toolchain rebuilt the same bytes and passed all 37 WASM tests. Rolling `latest` keeps the faster WASI SDK build.
+- **Tagged releases ship a `gssk.wasm` built by Guix, reproducible bit for bit.** [`guix/`](https://github.com/energese-studio/GSSK-Giannantoni/blob/main/guix/README.md) pins Guix (`channels.scm`) and builds wasi-libc, wasm32 compiler-rt and the kernel from pinned source (`gssk.scm`), through the Makefile's own `make wasm` and `make test-wasm`. On each version tag CI builds it on x86_64 and aarch64, requires identical bytes and a passing `guix build --check`, and releases that `gssk.wasm` with `gssk-guix.sha256` and the recipe. On demand (`pack-toolchain`), it also packs the toolchain — clang 21, wasi-libc, make and Node, relocatable so `make wasm-toolchain TC=…` rebuilds the identical file on any x86_64 Linux without Guix; at ~450 MB it is not attached to releases for now. Verified before adoption: unpacked in a Debian container with no Guix, the toolchain rebuilt the same bytes and passed all 37 WASM tests. Rolling `latest` keeps the faster WASI SDK build.
 
   The Makefile's WASM toolchain is now overridable (`WASM_CC`, `WASM_SYSROOT`, `WASM_TOOLCHAIN_FLAGS`, `WASM_TOOLCHAIN_LIBS`), so one rule defines the build for the SDK, Guix and the archived toolchain alike.
 
@@ -814,14 +816,14 @@ The first release published under an immutable version tag. Everything below shi
 
 ---
 
-[Unreleased]: https://github.com/energese-project/GSSK/compare/v5.3.0...HEAD
-[5.3.0]: https://github.com/energese-project/GSSK/compare/v5.2.0...v5.3.0
-[5.1.0]: https://github.com/energese-project/GSSK/compare/v5.0.0...v5.1.0
-[5.0.0]: https://github.com/energese-project/GSSK/compare/v4.1.0...v5.0.0
-[4.1.0]: https://github.com/energese-project/GSSK/compare/v3.6.0...v4.1.0
-[3.6.0]: https://github.com/energese-project/GSSK/compare/v3.5.0...v3.6.0
-[3.5.0]: https://github.com/energese-project/GSSK/compare/v3.4.0...v3.5.0
-[3.4.0]: https://github.com/energese-project/GSSK/compare/v3.3.0...v3.4.0
-[3.3.0]: https://github.com/energese-project/GSSK/compare/v3.2.0...v3.3.0
-[3.2.0]: https://github.com/energese-project/GSSK/compare/v3.1.0...v3.2.0
-[3.1.0]: https://github.com/energese-project/GSSK/releases/tag/v3.1.0
+[Unreleased]: https://github.com/energese-studio/GSSK/compare/v5.3.0...HEAD
+[5.3.0]: https://github.com/energese-studio/GSSK/compare/v5.2.0...v5.3.0
+[5.1.0]: https://github.com/energese-studio/GSSK/compare/v5.0.0...v5.1.0
+[5.0.0]: https://github.com/energese-studio/GSSK/compare/v4.1.0...v5.0.0
+[4.1.0]: https://github.com/energese-studio/GSSK/compare/v3.6.0...v4.1.0
+[3.6.0]: https://github.com/energese-studio/GSSK/compare/v3.5.0...v3.6.0
+[3.5.0]: https://github.com/energese-studio/GSSK/compare/v3.4.0...v3.5.0
+[3.4.0]: https://github.com/energese-studio/GSSK/compare/v3.3.0...v3.4.0
+[3.3.0]: https://github.com/energese-studio/GSSK/compare/v3.2.0...v3.3.0
+[3.2.0]: https://github.com/energese-studio/GSSK/compare/v3.1.0...v3.2.0
+[3.1.0]: https://github.com/energese-studio/GSSK/releases/tag/v3.1.0

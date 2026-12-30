@@ -18,13 +18,13 @@ keywords:
   - numerical simulation
   - C99
   - WebAssembly
-repository-code: "https://github.com/energese-project/GSSK"
-url: "https://energese-project.github.io/GSSK/"
+repository-code: "https://github.com/energese-studio/GSSK"
+url: "https://energese-studio.github.io/GSSK/"
 license: MIT
 version: "6.0.2"
 date-released: "2026-11-07"
 # ZENODO: disabled until this repository has its own Zenodo record; this DOI
-# is energese-project/GSSK's. Restore with the new record's concept DOI.
+# is energese-studio/GSSK's. Restore with the new record's concept DOI.
 # doi: 10.5281/zenodo.22339312
 # identifiers:
 #   - type: doi

@@ -32,7 +32,7 @@ prints for the same output (`label.<name>:` lines in its run report, checked by 
 definition, stated identically in `[02 Eq 14.8.2, 14.9.4–14.9.5]`, `[09 Eq 12, 25]`, `[10 Table 1]`,
 `[22 Eq 5.2]` and `[23 Eq 3.2.5]`. What E4 faults is the φ it is given, not the identity.
 
-Implementation of the rest, test-first and from the sources, is [PLAN.md](https://github.com/energese-project/GSSK-Giannantoni/blob/main/PLAN.md)
+Implementation of the rest, test-first and from the sources, is [PLAN.md](https://github.com/energese-studio/GSSK-Giannantoni/blob/main/PLAN.md)
 W2–W8, specified by [requirements/](requirements/README.md).
 
 ## Summary verdict

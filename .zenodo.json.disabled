@@ -25,13 +25,13 @@
   ],
   "related_identifiers": [
     {
-      "identifier": "https://github.com/energese-project/GSSK",
+      "identifier": "https://github.com/energese-studio/GSSK",
       "relation": "isSupplementTo",
       "resource_type": "software",
       "scheme": "url"
     },
     {
-      "identifier": "https://energese-project.github.io/GSSK/",
+      "identifier": "https://energese-studio.github.io/GSSK/",
       "relation": "isDocumentedBy",
       "resource_type": "publication-softwaredocumentation",
       "scheme": "url"
