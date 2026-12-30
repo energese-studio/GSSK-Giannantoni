@@ -177,6 +177,10 @@ gia_status gia_emergy_source_term(const gia_model *m, double t, int node,
 gia_status gia_emergy_check_limits(const gia_model *m, const char **why);       /* NFR-LIM-001 */
 gia_status gia_emergy_carried(const gia_model *m, double t, double *carried /* per edge */,
                               const char **why);                                /* FR-MOP-008 */
+gia_status gia_transformity_at(const gia_model *m, double t,
+                               double *node_tr, bool *node_defined,
+                               double *edge_tr, bool *edge_defined,
+                               const char **why);                               /* FR-EM-009 */
 typedef enum { GIA_OF_SCALAR, GIA_OF_BINARY, GIA_OF_DUET, GIA_OF_DUET_BINARY } gia_oform_kind;
 typedef struct { gia_oform_kind kind; int rows, cols; double v[2][2]; } gia_oform;
 gia_oform  gia_oform_scalar(double a);
@@ -232,7 +236,9 @@ path of the offending value in a caller-owned `detail` buffer.
 Columns, in order: `time`; per node in seed order `<id>_Q, <id>_Em, <id>_Tr, <id>_drift_proj`;
 then `conservation, emergy_excess`. Changes from baseline: `_idc`, `_tdc`, `_drift` and `psi_network`
 are removed (they applied the drift identity to invented per-node φ, PLAN E4); `_drift_proj` is added
-(FR-IDC-014). Every value is finite (NFR-NUM-003).
+(FR-IDC-014). Every value is finite (NFR-NUM-003). A `_Tr` cell is empty where the component has no
+single transformity (FR-EM-009), and every emergy cell is empty for a model past the emergy pass's limits
+(NFR-LIM-001).
 - **Source:** srs FR-IDC-011, FR-IDC-014, FR-OUT-001
 - **Verification:** T-OUT-01 · **Priority:** Must · **Status:** implemented · **Task:** idc-drift-coupled
 

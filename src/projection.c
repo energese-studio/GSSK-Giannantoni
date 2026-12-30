@@ -86,6 +86,19 @@ static bool logic_is_module(const char *l) {
            !strcmp(l, "threshold");
 }
 
+/* The bifurcation mode of a GSSK pathway: its own, else its origin's
+ * (gssk.schema.json, Edge.output_mode). NULL for the default, partition. */
+static const char *edge_output_mode(const cJSON *gssk_nodes, const cJSON *edge,
+                                    const char *origin) {
+    const cJSON *it;
+    const char  *mode = sfield(edge, "output_mode", NULL);
+    if (!mode && origin)
+        cJSON_ArrayForEach(it, gssk_nodes)
+            if (!strcmp(sfield(it, "id", ""), origin))
+                mode = sfield(it, "output_mode", NULL);
+    return (mode && !strcmp(mode, "replicate")) ? mode : NULL;
+}
+
 static bool is_carried(const cJSON *onodes, const char *id) {
     const cJSON *it;
     if (!id) return false;
@@ -97,12 +110,13 @@ static bool is_carried(const cJSON *onodes, const char *id) {
 }
 
 static void add_leg(cJSON *oedges, const char *from, const char *to,
-                    const char *role) {
+                    const char *role, const char *mode) {
     cJSON *e = cJSON_CreateObject();
     if (!e) return;
     cJSON_AddStringToObject(e, "source", from);
     cJSON_AddStringToObject(e, "target", to);
     if (role) cJSON_AddStringToObject(e, "role", role);
+    if (mode) cJSON_AddStringToObject(e, "output_mode", mode);
     /* GSSK reads a control and never draws it, so the faithful translation
      * is use_ratio 0 -- which the MOP run report then names (ADR 0017). */
     if (role && !strcmp(role, "control"))
@@ -268,6 +282,12 @@ bool gia_project(const cJSON *gssk, cJSON **out_mop, gia_coverage *cov) {
         cJSON_AddNumberToObject(n, "value", nfield(it, "value", 0.0));
         if (!strcmp(type, "storage"))
             cJSON_AddNumberToObject(n, "current_level", nfield(it, "value", 0.0));
+        {   /* The kernel reads a transformity on a source or a constant only,
+             * and so does this engine (FR-EM-010). */
+            const double qi = nfield(it, "quality_input", 0.0);
+            if (qi > 0.0 && (!strcmp(type, "source") || !strcmp(type, "constant")))
+                cJSON_AddNumberToObject(n, "quality_input", qi);
+        }
         {   /* Carriers exist on both sides and mean the same thing. */
             const char *c = sfield(it, "carrier", NULL);
             if (c) cJSON_AddStringToObject(n, "carrier", c);
@@ -297,11 +317,13 @@ bool gia_project(const cJSON *gssk, cJSON **out_mop, gia_coverage *cov) {
         const char   *target = sfield(it, "target", NULL);
         const cJSON  *cns;
         const char   *ctrl;
+        const char   *mode;
         int           n_ctrl;
         double        k;
         cJSON        *e;
 
         cov->edges_total++;
+        mode = edge_output_mode(nodes, it, origin);
         if (!logic_is_pathway(logic) && !logic_is_module(logic)) {
             finding(cov, "edge '%s': logic '%s' not carried — not a law this "
                          "engine implements", eid ? eid : "?", logic);
@@ -375,6 +397,7 @@ bool gia_project(const cJSON *gssk, cJSON **out_mop, gia_coverage *cov) {
                 cJSON_AddStringToObject(e, "target", target);
                 cJSON_AddStringToObject(e, "logic",  logic);
                 cJSON_AddNumberToObject(e, "weight", k);
+                if (mode) cJSON_AddStringToObject(e, "output_mode", mode);
                 if (pf) cJSON_AddItemToObject(e, "forcing", pf);
                 cJSON_AddItemToArray(oedges, e);
                 cov->edges_carried++;
@@ -414,19 +437,21 @@ bool gia_project(const cJSON *gssk, cJSON **out_mop, gia_coverage *cov) {
             cJSON_AddItemToObject(gate, "module", mod);
             cJSON_AddItemToArray(onodes, gate);
 
-            add_leg(oedges, origin, gid, "energy");
+            /* The co-production is the origin's, so its mode rides on the leg
+             * that leaves the origin; the gate has one product. */
+            add_leg(oedges, origin, gid, "energy", mode);
             if (!strcmp(type, "interaction")) {
                 if (cJSON_IsArray(cns)) {
                     const cJSON *c;
-                    cJSON_ArrayForEach(c, cns) add_leg(oedges, c->valuestring, gid, "control");
+                    cJSON_ArrayForEach(c, cns) add_leg(oedges, c->valuestring, gid, "control", NULL);
                 } else {
-                    add_leg(oedges, ctrl, gid, "control");
+                    add_leg(oedges, ctrl, gid, "control", NULL);
                 }
             }
             /* GSSK's threshold reads the level of the stock it drains, so the
              * switch's sensor is its own energy input. */
-            if (!strcmp(type, "switch")) add_leg(oedges, origin, gid, "control");
-            add_leg(oedges, gid, target, NULL);
+            if (!strcmp(type, "switch")) add_leg(oedges, origin, gid, "control", NULL);
+            add_leg(oedges, gid, target, NULL, NULL);
 
             added(cov, "edge '%s': GSSK '%s' on the edge becomes %s module "
                        "'%s', a node the GSSK author did not write (ADR 0012)",

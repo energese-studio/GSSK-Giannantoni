@@ -25,7 +25,7 @@ prints for the same output (`label.<name>:` lines in its run report, checked by 
 | E6 | Ordinality | The `{k, n₂₂, n₂, n½, n_unrelated}` record and Maximum Ordinality as strong connectivity, `[22 Eq 6–8, 11.1]` (ADR 0021, `mop-ordinality`). The old fraction of components on a cycle survives only as `closure`, which decides nothing | `implemented` (`closure`: `proxy`) |
 | E7 | Generative step (`gia_generate`) | One pathway at a time from a sink SCC to a source SCC, choosing by maximum total empower, `[02 Eq 5.3]` (ADR 0021 §2, `mop-generative-empower`). ADR 0015's emergent component is retired | `implemented` |
 | E8 | First and Second Fundamental Equations | `mop.h`: `gia_mop_couple`/`gia_mop_solve` (`[23 Eq 5.5.6]`, ADR 0019), `gia_mop_second` (`[23 Eq 6.1–6.3]`) | `implemented` (the Second Equation: `assumed`, λ null) |
-| — | `_Em`, `_Tr`, `emergy_excess` | Odum's emergy algebra, `[02 p. 23 rules 1–4]` | `implemented` |
+| — | `_Em`, `_Tr`, `emergy_excess` | Odum's emergy algebra, `[02 p. 23 rules 1–4]`; heat carries none, and `_Tr` is per unit of energy flow (ADR 0023) | `implemented` |
 | — | `gia_idc_amplitude`, `gia_drift`, `gia_incipient_fractional` on a given φ | `(φ')ⁿ`, Bell polynomial, all q branches — Giannantoni's own definitions `[02 Eq 14.8.2, 14.9.5]`, `[06 Eq 3.8–3.9]` | `implemented` (the function; no longer applied to an invented network φ) |
 
 **Correction kept from PLAN r1.** `gia_idc_amplitude`'s `(φ')ⁿ` is not a shortcut: it is Giannantoni's

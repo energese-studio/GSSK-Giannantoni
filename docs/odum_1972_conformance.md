@@ -312,6 +312,10 @@ Odum's rules, using the neutral vocabulary of `docs/emergy_synthesis.md`:
 
 - a source injects quality at its declared `quality_input`;
 - emergy travels a pathway as `F x Tr_origin`;
+- heat leaving for a `sink` is used energy, not a product: it carries no emergy
+  and takes no share, so all of it goes on to the products (ADR 0023);
+- transformity is a product's emergy over its **energy flow**, not over the
+  stock behind it, and is left blank where a component has no single one;
 - `output_mode: "partition"` (the default) is a **split** — each branch takes
   emergy in proportion to its share of the energy, so emergy out equals emergy
   in and the accounting is conservative;
@@ -350,9 +354,9 @@ created:
 ```
   component      Em        Tr
   sun            10         1
-  atm            10    1.2254
-  wind           10   2.92423
-  rain           10   2.92423
+  atm            10    2.4508
+  wind           10    2.4508
+  rain           10    2.4508
   emergy created 10
 ```
 

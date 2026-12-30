@@ -6,6 +6,15 @@ All notable changes to GSSK are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed — emergy in the Giannantoni engine
+
+- **Heat no longer carries emergy away, transformity is per unit of energy flow, and a projected GSSK model keeps its transformities** ([ADR 0023](adr/0023-heat-transformity-and-the-projection.md)). Three defects:
+  - Heat leaving a storage for a `sink` took a share of a partition, so a chain lost emergy at every step. A chain of 1000, 100, 10 J carrying 1000 sej reported 100 and 10 sej at its second and third steps where rule 1 gives 1000 at each.
+  - `_Tr` divided the emergy flow by the stock, so the same flows through a stock ten times smaller gave ten times the transformity. It is now the product's emergy over the product's energy flow.
+  - `gia_project` dropped `quality_input` and `output_mode` and reported 100% coverage, so every emergy column of a projected model was 0.
+
+  **Output changes.** `_Em` of a sink is 0. `_Em`, `_Tr` and `emergy_excess` change in any model with heat sinks, and so can the pathway the generative step chooses, which maximises total empower. A `_Tr` cell is empty where a component has no single transformity. An export drawn to a `sink` is read as heat: draw it to a storage. `gia_transformity_at` is new, and gives the transformity of each pathway as well as each component; the run report prints both.
+
 ### Added
 
 ---

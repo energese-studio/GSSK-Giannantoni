@@ -91,7 +91,8 @@ done
 #
 # The CSV header is exactly icd.md IF-OUT-001's: time; per node in seed order
 # <id>_Q, <id>_Em, <id>_Tr, <id>_drift_proj; then conservation, emergy_excess. The
-# node order is the seed file's, listed here by hand. Every value is a finite number.
+# node order is the seed file's, listed here by hand. Every value is a finite number,
+# except that a _Tr cell is empty where the component has no single transformity (ADR 0023).
 # ---------------------------------------------------------------------------
 want_header() {  # want_header <node ids...>
     printf 'time'
@@ -111,10 +112,11 @@ for spec in "input:source_1 interaction_1 store_1 consumer_1 heat_1" \
     st=0; cmp -s "$tmp/$name.want" "$tmp/$name.got" || { echo "    header differs:" >&2; cat "$tmp/$name.got" >&2; st=1; }
     ok "$name: CSV header is exactly IF-OUT-001's" "$st"
     st=0
-    awk -F, 'NR > 1 { for (i = 1; i <= NF; i++)
-                          if ($i !~ /^-?[0-9]+(\.[0-9]*)?([eE][-+]?[0-9]+)?$/) { bad = 1; print "    row " NR ", field " i ": [" $i "]" > "/dev/stderr" } }
+    awk -F, 'NR == 1 { for (i = 1; i <= NF; i++) tr[i] = ($i ~ /_Tr$/) }
+             NR > 1 { for (i = 1; i <= NF; i++)
+                          if (!(tr[i] && $i == "") && $i !~ /^-?[0-9]+(\.[0-9]*)?([eE][-+]?[0-9]+)?$/) { bad = 1; print "    row " NR ", field " i ": [" $i "]" > "/dev/stderr" } }
              END { exit bad }' "$tmp/$name.csv" || st=1
-    ok "$name: every value is a finite number" "$st"
+    ok "$name: every value is a finite number (or no transformity)" "$st"
 done
 
 # ---------------------------------------------------------------------------
