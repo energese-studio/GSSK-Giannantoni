@@ -5,7 +5,7 @@
  * the docs theme owns them outright rather than reaching across directories.
  * by the docs site and the WASM demo, so /GSSK/ and /GSSK/demo/ cannot drift
  * from each other. That file is itself a duplicate of the canonical copy in the
- * energese-project.github.io repository; its header explains why, and carries
+ * energese-studio.github.io repository; its header explains why, and carries
  * the version token that tells you whether this copy is stale.
  *
  * VitePress stamps `.dark` on <html>, which energese.css already scopes for, so
