@@ -2181,129 +2181,6 @@ double gia_edge_flow(const gia_model *m, const gia_edge *e, const double *q,
     return 0.0;
 }
 
-/* Mark the edges that close a cycle.
- *
- * Odum's fourth rule: emergy already counted on the way round a loop is not
- * counted again when the loop returns. A depth-first colouring identifies
- * exactly the edges that reach back into the current path, and those carry
- * quantity without re-injecting emergy. Without this, a feedback loop
- * manufactures emergy on every pass and the excess below would measure the
- * loop rather than the co-productions. */
-static void mark_back_edges(const gia_model *m, char *colour, bool *is_back,
-                            int at) {
-    int i;
-    colour[at] = 1;                                   /* on the current path */
-    for (i = 0; i < m->n_edges; i++) {
-        const gia_edge *e = &m->edges[i];
-        if (e->from != at || e->to < 0) continue;
-        if (colour[e->to] == 1)      is_back[i] = true;   /* reaches back */
-        else if (colour[e->to] == 0) mark_back_edges(m, colour, is_back, e->to);
-    }
-    colour[at] = 2;                                   /* finished */
-}
-
-/* Which co-productions lie upstream of each component.
- *
- * `anc` is n x n: anc[i*n + j] is set when component j replicates and can reach
- * component i. Two inflows to the same component whose origins share a set bit
- * are carrying emergy that came from ONE co-production, so adding them would
- * count it twice — Odum's fourth rule. Computed by relaxation, which converges
- * in at most n passes over the acyclic part; back edges are excluded because
- * they carry quantity without re-injecting emergy.
- *
- * Detected rather than declared: whether two inflows share a co-production is a
- * property of the graph, and asking a modeller to mark it would make the
- * accounting depend on their spotting it. */
-static void coproduct_ancestry(const gia_model *m, const bool *is_back,
-                               char *anc) {
-    int i, pass, n = m->n_nodes;
-
-    memset(anc, 0, (size_t)n * (size_t)n);
-    for (i = 0; i < m->n_edges; i++) {
-        int a = m->edges[i].from;
-        if (a < 0 || is_back[i]) continue;
-        if (m->edges[i].out_mode == GIA_OUT_REPLICATE)
-            anc[(size_t)a * (size_t)n + (size_t)a] = 1;   /* a replicates */
-    }
-    for (pass = 0; pass < n; pass++) {
-        int changed = 0;
-        for (i = 0; i < m->n_edges; i++) {
-            int a = m->edges[i].from, b = m->edges[i].to, j;
-            if (a < 0 || b < 0 || is_back[i]) continue;
-            for (j = 0; j < n; j++)
-                if (anc[(size_t)a * (size_t)n + (size_t)j] &&
-                    !anc[(size_t)b * (size_t)n + (size_t)j]) {
-                    anc[(size_t)b * (size_t)n + (size_t)j] = 1;
-                    changed = 1;
-                }
-        }
-        if (!changed) break;
-    }
-}
-
-/* Combine one component's inflows under Odum's fourth rule: maximum within a
- * set sharing a co-production ancestor, sum across sets that do not.
- *
- * `mask` is n entries per contribution. Groups are merged transitively: an
- * inflow bridging two existing groups joins them, because all three then trace
- * to one co-production. */
-static double combine_inflows(int n, int count, const char *masks,
-                              const double *vals) {
-    double gval[GIA_MAX_INFLOWS];
-    char   gmask[GIA_MAX_INFLOWS * 64];
-    int    ng = 0, i, j, k, wide = (n <= 64) ? n : 64;
-    double total = 0.0;
-
-    for (i = 0; i < count && i < GIA_MAX_INFLOWS; i++) {
-        const char *m_i = masks + (size_t)i * (size_t)n;
-        int         hit = -1;
-
-        for (j = 0; j < ng; j++) {
-            for (k = 0; k < wide; k++)
-                if (m_i[k] && gmask[(size_t)j * 64 + (size_t)k]) break;
-            if (k < wide) { hit = j; break; }
-        }
-        if (hit < 0) {
-            if (ng >= GIA_MAX_INFLOWS) { total += vals[i]; continue; }
-            gval[ng] = vals[i];
-            for (k = 0; k < wide; k++) gmask[(size_t)ng * 64 + (size_t)k] = m_i[k];
-            ng++;
-            continue;
-        }
-        /* Same co-production: take the larger, do not add. */
-        if (vals[i] > gval[hit]) gval[hit] = vals[i];
-        for (k = 0; k < wide; k++)
-            if (m_i[k]) gmask[(size_t)hit * 64 + (size_t)k] = 1;
-
-        /* This inflow may have bridged two groups; merge any that now overlap. */
-        for (j = ng - 1; j >= 0; j--) {
-            if (j == hit) continue;
-            for (k = 0; k < wide; k++)
-                if (gmask[(size_t)j * 64 + (size_t)k] &&
-                    gmask[(size_t)hit * 64 + (size_t)k]) break;
-            if (k == wide) continue;
-            if (gval[j] > gval[hit]) gval[hit] = gval[j];
-            for (k = 0; k < wide; k++)
-                if (gmask[(size_t)j * 64 + (size_t)k])
-                    gmask[(size_t)hit * 64 + (size_t)k] = 1;
-            for (k = j; k < ng - 1; k++) {
-                gval[k] = gval[k + 1];
-                memcpy(gmask + (size_t)k * 64, gmask + (size_t)(k + 1) * 64, 64);
-            }
-            ng--;
-            if (hit > j) hit--;
-        }
-    }
-    for (j = 0; j < ng; j++) total += gval[j];
-    return total;
-}
-
-/* Transformities at t, given the empower `em` of each component. Any output
- * may be NULL. */
-static gia_status transformities(const gia_model *m, double t, const double *em,
-                                 double *node_tr, bool *node_def,
-                                 double *edge_tr, bool *edge_def);
-
 /* Used energy: heat leaving a process for a sink (Odum SecV), or a module's
  * `used` leg. It is not a product, so rule 1 gives it no emergy, and it takes
  * no share of a partition (ADR 0023). */
@@ -2312,176 +2189,323 @@ static bool is_used_energy(const gia_model *m, const gia_edge *e) {
            (e->to >= 0 && m->nodes[e->to].kind == GIA_NODE_SINK);
 }
 
-bool gia_emergy_at(const gia_model *m, double t, double *em, double *tr) {
-    double *q = NULL, *flow = NULL, *em_in = NULL, *out_tot = NULL;
-    double *em_prev = NULL;
-    bool   *is_back = NULL;
-    char   *colour = NULL, *anc = NULL, *masks = NULL;
-    int     i, pass, n;
-    bool    ok = false;
+/* A pathway that carries emergy: not used energy, not a read control. */
+static bool carries_emergy(const gia_model *m, const gia_edge *e) {
+    return e->from >= 0 && e->to >= 0 && !is_used_energy(m, e) &&
+           !(e->role == GIA_ROLE_CONTROL && e->use_ratio <= 0.0);
+}
 
-    if (!m) return false;
-    /* Read n once and check it here, after nothing else can run: read after
-     * the call below, GCC 15 cannot rule out that the call changed
-     * m->n_nodes, takes n as possibly negative, and fails the memcpy bounds
-     * further down under -Werror=stringop-overflow. */
-    n = m->n_nodes;
-    if (n <= 0) return false;
-    /* NFR-LIM-001: refuse, never truncate. */
-    if (gia_emergy_check_limits(m, NULL) != GIA_OK) return false;
+/* A boundary component that states the transformity of what it delivers. */
+static bool states_quality(const gia_node *nd) {
+    return !nd->integrates && nd->quality_input > 0.0;
+}
 
-    q       = (double *)calloc((size_t)n, sizeof(double));
-    em_in   = (double *)calloc((size_t)n, sizeof(double));
-    em_prev = (double *)calloc((size_t)n, sizeof(double));
-    out_tot = (double *)calloc((size_t)n, sizeof(double));
-    colour  = (char   *)calloc((size_t)n, sizeof(char));
-    anc     = (char   *)calloc((size_t)n * (size_t)n, sizeof(char));
-    masks   = (char   *)calloc((size_t)GIA_MAX_INFLOWS * (size_t)n, sizeof(char));
-    flow    = (double *)calloc((size_t)(m->n_edges > 0 ? m->n_edges : 1),
-                               sizeof(double));
-    is_back = (bool   *)calloc((size_t)(m->n_edges > 0 ? m->n_edges : 1),
-                               sizeof(bool));
-    if (!q || !em_in || !em_prev || !out_tot || !colour || !flow || !is_back ||
-        !anc || !masks) goto done;
+static gia_status em_fail(gia_status st, const char *reason, const char **why) {
+    if (why) *why = reason;
+    return st;
+}
 
-    if (!gia_network_state(m, t, q, NULL)) goto done;
+/* ---- Track summing (ADR 0024) -------------------------------------------
+ *
+ * The emergy a component sends on is what arrives from each source along every
+ * path that visits no component twice: a path that did would count emergy
+ * already in the loop, which is rule 4a. Along a path each split passes on its
+ * share (rule 3) and each co-production the whole (rule 2). Where paths from one
+ * source part, those that parted at a split are summed, and those that parted
+ * at a co-production are one emergy seen twice, so the largest counts
+ * (rule 4b). Different sources are independent, and sum. [Le Corre & Truffet
+ * 2012]; without co-products it is Tennenbaum's track summing.
+ *
+ * Every simple path has to be followed only inside a loop. Once a path leaves
+ * a strongly connected component it cannot return, so what lies beyond is
+ * worked out once per component and reused. */
+typedef struct {
+    const gia_model *m;
+    const double    *flow, *split;
+    int             *first, *list;   /* outgoing emergy pathways, by component */
+    char            *reach;          /* n x n: a pathway leads from row to column */
+    char            *on_path, *known;
+    double          *memo;
+    int              n, target;
+    long             steps;          /* counting only */
+} track;
 
-    for (i = 0; i < m->n_edges; i++) flow[i] = gia_edge_flow(m, &m->edges[i], q, t);
+static bool same_loop(const track *k, int a, int b) {
+    return a == b || (k->reach[(size_t)a * (size_t)k->n + (size_t)b] &&
+                      k->reach[(size_t)b * (size_t)k->n + (size_t)a]);
+}
 
-    for (i = 0; i < n; i++)
-        if (colour[i] == 0) mark_back_edges(m, colour, is_back, i);
+static void track_free(track *k) {
+    free(k->first); free(k->list); free(k->reach);
+    free(k->on_path); free(k->known); free(k->memo);
+}
 
-    /* Total energy leaving each component, which is the denominator a partition
-     * shares emergy out in proportion to. The used energy is not a product:
-     * it carries no emergy onward (ADRs 0017, 0023), so it takes no share. */
-    for (i = 0; i < m->n_edges; i++) {
-        int a = m->edges[i].from;
-        if (a < 0 || is_back[i] || is_used_energy(m, &m->edges[i])) continue;
-        out_tot[a] += fabs(flow[i]);
+/* flow NULL: the structure alone, whatever is flowing. */
+static bool track_init(track *k, const gia_model *m, const double *flow, const double *split) {
+    const size_t n = (size_t)m->n_nodes;
+    int         *stack;
+    int          i, a, w, top;
+
+    memset(k, 0, sizeof *k);
+    k->m = m; k->flow = flow; k->split = split; k->n = m->n_nodes;
+    k->first   = (int    *)calloc(n + 1, sizeof(int));
+    k->list    = (int    *)calloc((size_t)(m->n_edges > 0 ? m->n_edges : 1), sizeof(int));
+    k->reach   = (char   *)calloc(n * n, sizeof(char));
+    k->on_path = (char   *)calloc(n, sizeof(char));
+    k->known   = (char   *)calloc(n, sizeof(char));
+    k->memo    = (double *)calloc(n, sizeof(double));
+    stack      = (int    *)calloc(n, sizeof(int));
+    if (!k->first || !k->list || !k->reach || !k->on_path || !k->known || !k->memo || !stack) {
+        free(stack);
+        track_free(k);
+        return false;
     }
-
-    coproduct_ancestry(m, is_back, anc);
-
-    /* Propagate from the sources. The acyclic part is at most n levels deep, so
-     * n relaxation passes carry emergy all the way through it. */
-    for (pass = 0; pass < n + 1; pass++) {
-        int b;
-
-        for (i = 0; i < n; i++) em_in[i] = 0.0;
-
-        /* Per component, not per edge: the fourth rule combines a component's
-         * inflows against each other, so they have to be gathered first. */
-        for (b = 0; b < n; b++) {
-            double vals[GIA_MAX_INFLOWS];
-            int    count = 0;
-
-            memset(masks, 0, (size_t)GIA_MAX_INFLOWS * (size_t)n);
-
-            for (i = 0; i < m->n_edges && count < GIA_MAX_INFLOWS; i++) {
-                const gia_edge *e = &m->edges[i];
-                int    a = e->from;
-                double f, carried;
-
-                if (a < 0 || e->to != b || is_back[i]) continue;
-                if (is_used_energy(m, e)) continue;
-                f = fabs(flow[i]);
-                if (f <= 0.0) continue;
-
-                if (!m->nodes[a].integrates && m->nodes[a].quality_input > 0.0) {
-                    /* A boundary source injects quality at its declared rate. */
-                    carried = f * m->nodes[a].quality_input;
-                } else if (e->out_mode == GIA_OUT_REPLICATE) {
-                    /* Co-production: each product carries the WHOLE emergy of
-                     * the process, because each required all of it. */
-                    carried = em_prev[a];
-                } else {
-                    /* Partition: a share of one kind of flow, so a share of the
-                     * emergy. */
-                    carried = (out_tot[a] > 0.0)
-                            ? em_prev[a] * (f / out_tot[a]) : 0.0;
-                }
-                vals[count] = carried;
-                memcpy(masks + (size_t)count * (size_t)n,
-                       anc + (size_t)a * (size_t)n, (size_t)n);
-                count++;
+/* A path ends at a source: what it delivers is its own. */
+#define ON_TRACK(i) (carries_emergy(m, &m->edges[i]) && (!flow || flow[i] > 0.0) && \
+                     !states_quality(&m->nodes[m->edges[i].to]))
+    for (a = 0, top = 0; a < k->n; a++) {
+        k->first[a] = top;
+        for (i = 0; i < m->n_edges; i++)
+            if (m->edges[i].from == a && ON_TRACK(i)) k->list[top++] = i;
+    }
+    k->first[k->n] = top;
+#undef ON_TRACK
+    for (a = 0; a < k->n; a++) {
+        char *row = k->reach + (size_t)a * n;
+        top = 0;
+        stack[top++] = a;
+        while (top > 0) {
+            w = stack[--top];
+            for (i = k->first[w]; i < k->first[w + 1]; i++) {
+                const int b = m->edges[k->list[i]].to;
+                if (row[b]) continue;
+                row[b] = 1;
+                if (b != a) stack[top++] = b;
             }
-            em_in[b] = combine_inflows(n, count, masks, vals);
         }
-        memcpy(em_prev, em_in, (size_t)n * sizeof(double));
     }
+    free(stack);
+    return true;
+}
 
-    /* A boundary source has no inflow, so its em_in is zero -- but its empower
-     * is not: it is what the source delivers. Reporting the inflow for a source
-     * would show a sun with no power. Report what it emits. */
+/* The share of the emergy at `at` that reaches the target, over the paths that
+ * avoid what is already on this one. */
+static double track_share(track *k, int at) {
+    double sum = 0.0, most = 0.0;
+    int    i;
+
+    if (at == k->target) return 1.0;
+    for (i = k->first[at]; i < k->first[at + 1]; i++) {
+        const gia_edge *e = &k->m->edges[k->list[i]];
+        const int       b = e->to;
+        double          on;
+
+        if (k->on_path[b]) continue;
+        if (b != k->target && !k->reach[(size_t)b * (size_t)k->n + (size_t)k->target]) continue;
+        if (!same_loop(k, at, b) && k->known[b]) {
+            on = k->memo[b];
+        } else {
+            k->on_path[b] = 1;
+            on = track_share(k, b);
+            k->on_path[b] = 0;
+            if (!same_loop(k, at, b)) { k->memo[b] = on; k->known[b] = 1; }
+        }
+        if (e->out_mode == GIA_OUT_REPLICATE) { if (on > most) most = on; }
+        else if (k->split[at] > 0.0) sum += on * (k->flow[k->list[i]] / k->split[at]);
+    }
+    return sum > most ? sum : most;
+}
+
+/* The steps track_share takes inside loops, for one target. Stops past `cap`. */
+static void track_count(track *k, int at, long cap) {
+    int i;
+    for (i = k->first[at]; i < k->first[at + 1] && k->steps <= cap; i++) {
+        const int b = k->m->edges[k->list[i]].to;
+        if (k->on_path[b] || !same_loop(k, at, b)) continue;
+        k->steps++;
+        k->on_path[b] = 1;
+        track_count(k, b, cap);
+        k->on_path[b] = 0;
+    }
+}
+
+/* Flows, split totals and empower at t: everything the emergy outputs derive
+ * from. flow and split are absolute values; em is per component. */
+static gia_status emergy_pass(const gia_model *m, double t, double *flow, double *split,
+                              double *em) {
+    const int  n = m->n_nodes;
+    double    *q = (double *)calloc((size_t)n, sizeof(double));
+    track      k;
+    int        i, j, s;
+
+    if (!q) return GIA_E_NOMEM;
+    if (!gia_network_state(m, t, q, NULL)) { free(q); return GIA_E_RANGE; }
+
+    /* What a partition shares emergy out in proportion to: its products. */
+    for (i = 0; i < n; i++) split[i] = em[i] = 0.0;
     for (i = 0; i < m->n_edges; i++) {
-        int a = m->edges[i].from;
-        if (a < 0 || is_back[i]) continue;
-        if (!m->nodes[a].integrates && m->nodes[a].quality_input > 0.0)
-            em_in[a] += fabs(flow[i]) * m->nodes[a].quality_input;
+        const gia_edge *e = &m->edges[i];
+        flow[i] = fabs(gia_edge_flow(m, e, q, t));
+        if (carries_emergy(m, e) && e->out_mode != GIA_OUT_REPLICATE) split[e->from] += flow[i];
     }
+    free(q);
+    if (!track_init(&k, m, flow, split)) return GIA_E_NOMEM;
 
-    if (em) memcpy(em, em_in, (size_t)n * sizeof(double));
+    for (j = 0; j < n; j++) {
+        /* A sink receives none, and a source is not fed. */
+        if (m->nodes[j].kind == GIA_NODE_SINK || states_quality(&m->nodes[j])) continue;
+        k.target = j;
+        memset(k.known, 0, (size_t)n);
+        for (s = 0; s < n; s++) {
+            double sum = 0.0, most = 0.0;
+            if (!states_quality(&m->nodes[s])) continue;
+            for (i = k.first[s]; i < k.first[s + 1]; i++) {
+                const gia_edge *e = &m->edges[k.list[i]];
+                const int       b = e->to;
+                double          v;
+                if (b != j && !k.reach[(size_t)b * (size_t)n + (size_t)j]) continue;
+                if (!k.known[b]) {
+                    k.on_path[b] = 1;
+                    k.memo[b]    = track_share(&k, b);
+                    k.on_path[b] = 0;
+                    k.known[b]   = 1;
+                }
+                v = flow[k.list[i]] * m->nodes[s].quality_input * k.memo[b];
+                if (e->out_mode == GIA_OUT_REPLICATE) { if (v > most) most = v; }
+                else sum += v;
+            }
+            em[j] += sum > most ? sum : most;
+        }
+    }
+    track_free(&k);
+
+    /* A boundary source has no inflow, but it is not without power: report
+     * what it delivers. */
+    for (i = 0; i < m->n_edges; i++) {
+        const int a = m->edges[i].from;
+        if (a >= 0 && states_quality(&m->nodes[a])) em[a] += flow[i] * m->nodes[a].quality_input;
+    }
+    return GIA_OK;
+}
+
+/* The emergy pathway i carries, from the pass's flows, splits and empower. */
+static double pathway_emergy(const gia_model *m, int i, const double *flow, const double *split,
+                             const double *em) {
+    const gia_edge *e = &m->edges[i];
+    const int       a = e->from;
+    if (!carries_emergy(m, e) || flow[i] <= 0.0) return 0.0;
+    if (states_quality(&m->nodes[a])) return flow[i] * m->nodes[a].quality_input;
+    if (e->out_mode == GIA_OUT_REPLICATE) return em[a];
+    return split[a] > 0.0 ? em[a] * (flow[i] / split[a]) : 0.0;
+}
+
+/* The pass's working arrays, allocated together. */
+typedef struct { double *flow, *split, *em; } em_work;
+
+static void work_free(em_work *w) { free(w->flow); free(w->split); free(w->em); }
+
+static gia_status work_run(const gia_model *m, double t, em_work *w, const char *what,
+                           const char **why) {
+    gia_status st = gia_emergy_check_limits(m, why);
+    memset(w, 0, sizeof *w);
+    if (st != GIA_OK) return st;
+    w->flow  = (double *)calloc((size_t)(m->n_edges > 0 ? m->n_edges : 1), sizeof(double));
+    w->split = (double *)calloc((size_t)m->n_nodes, sizeof(double));
+    w->em    = (double *)calloc((size_t)m->n_nodes, sizeof(double));
+    st = (w->flow && w->split && w->em) ? emergy_pass(m, t, w->flow, w->split, w->em)
+                                        : GIA_E_NOMEM;
+    if (st == GIA_OK) return st;
+    work_free(w);
+    memset(w, 0, sizeof *w);
+    return em_fail(st, what, why);
+}
+
+/* ADR 0023: emergy per unit of the product's energy flow.
+ *
+ *   partition    every branch, a fed-back one included, has Em / (what is
+ *                split), so all branches agree;
+ *   replicate    each product has its own, Em / F;
+ *   no product   what the component stores is its product: Em / (inflow - heat).
+ *
+ * A component has one transformity when its products agree on it. */
+static void transformities(const gia_model *m, const em_work *w,
+                           double *node_tr, bool *node_def, double *edge_tr, bool *edge_def) {
+    int a, i;
+
+    for (i = 0; i < m->n_edges; i++) {
+        if (edge_tr)  edge_tr[i]  = 0.0;
+        if (edge_def) edge_def[i] = false;
+    }
+    for (a = 0; a < m->n_nodes; a++) {
+        const gia_node *nd = &m->nodes[a];
+        double value = 0.0, in = 0.0, heat = 0.0;
+        int    carrier = 0, splits = 0, products = 0;
+        bool   mixed = false, agree = true;
+
+        for (i = 0; i < m->n_edges; i++) {
+            const gia_edge *e = &m->edges[i];
+            if (e->to == a) in += w->flow[i];
+            if (e->from != a) continue;
+            if (is_used_energy(m, e)) heat += w->flow[i];
+            if (!carries_emergy(m, e) || w->flow[i] <= 0.0 ||
+                e->out_mode == GIA_OUT_REPLICATE) continue;
+            /* Goods and money leaving one exchange share no unit to split. A
+             * component's own pathways all carry what it holds. */
+            if (splits++ && nd->is_module && gia_node_carrier(m, e->to) != carrier) mixed = true;
+            carrier = gia_node_carrier(m, e->to);
+        }
+        for (i = 0; i < m->n_edges; i++) {
+            const gia_edge *e = &m->edges[i];
+            double          v;
+            if (e->from != a || !carries_emergy(m, e) || w->flow[i] <= 0.0) continue;
+            products++;
+            v = states_quality(nd) ? nd->quality_input
+              : e->out_mode == GIA_OUT_REPLICATE ? w->em[a] / w->flow[i]
+              : w->em[a] / w->split[a];
+            if ((mixed && !states_quality(nd) && e->out_mode != GIA_OUT_REPLICATE) ||
+                !isfinite(v)) { agree = false; continue; }
+            if (edge_tr)  edge_tr[i]  = v;
+            if (edge_def) edge_def[i] = true;
+            if (products > 1 && fabs(v - value) > 1e-9 * fabs(value)) agree = false;
+            value = v;
+        }
+        if (states_quality(nd)) {
+            value = nd->quality_input;
+            agree = true;
+        } else if (products == 0) {
+            const double stored = in - heat;
+            agree = nd->integrates && !nd->is_module && stored > 1e-9 * in &&
+                    isfinite(w->em[a] / stored);
+            if (agree) value = w->em[a] / stored;
+        }
+        if (node_tr)  node_tr[a]  = agree ? value : 0.0;
+        if (node_def) node_def[a] = agree;
+    }
+}
+
+bool gia_emergy_at(const gia_model *m, double t, double *em, double *tr) {
+    em_work w;
+    if (work_run(m, t, &w, "", NULL) != GIA_OK) return false;
+    if (em) memcpy(em, w.em, (size_t)m->n_nodes * sizeof(double));
     /* 0 where the component has no single transformity; gia_transformity_at
      * says which those are. */
-    if (tr && transformities(m, t, em_in, tr, NULL, NULL, NULL) != GIA_OK) goto done;
-    ok = true;
-
-done:
-    free(q); free(flow); free(em_in); free(em_prev); free(out_tot);
-    free(colour); free(is_back); free(anc); free(masks);
-    return ok;
+    if (tr) transformities(m, &w, tr, NULL, NULL, NULL);
+    work_free(&w);
+    return true;
 }
 
 /* The emergy each node receives (em) and sends onward (out_em) at t, under
  * the same rules as gia_emergy_at. */
 static bool emergy_out(const gia_model *m, double t, double *em, double *out_em) {
-    double *q = NULL, *flow = NULL, *out_tot = NULL;
-    bool   *is_back = NULL;
-    char   *colour = NULL;
-    int     i, n = m->n_nodes;
-    bool    ok = false;
-
-    q       = (double *)calloc((size_t)n, sizeof(double));
-    out_tot = (double *)calloc((size_t)n, sizeof(double));
-    colour  = (char   *)calloc((size_t)n, sizeof(char));
-    flow    = (double *)calloc((size_t)(m->n_edges > 0 ? m->n_edges : 1),
-                               sizeof(double));
-    is_back = (bool   *)calloc((size_t)(m->n_edges > 0 ? m->n_edges : 1),
-                               sizeof(bool));
-    if (!q || !out_tot || !colour || !flow || !is_back) goto done;
-
-    if (!gia_emergy_at(m, t, em, NULL))        goto done;
-    if (!gia_network_state(m, t, q, NULL))     goto done;
-
-    for (i = 0; i < n; i++) out_em[i] = 0.0;
-    for (i = 0; i < m->n_edges; i++) flow[i] = gia_edge_flow(m, &m->edges[i], q, t);
-    for (i = 0; i < n; i++)
-        if (colour[i] == 0) mark_back_edges(m, colour, is_back, i);
-    for (i = 0; i < m->n_edges; i++) {
-        int a = m->edges[i].from;
-        if (a < 0 || is_back[i] || is_used_energy(m, &m->edges[i])) continue;
-        out_tot[a] += fabs(flow[i]);
-    }
-
-    for (i = 0; i < m->n_edges; i++) {
-        const gia_edge *e = &m->edges[i];
-        int    a = e->from;
-        double f;
-        if (a < 0 || e->to < 0 || is_back[i]) continue;
-        if (is_used_energy(m, e)) continue;         /* carries no emergy */
-        f = fabs(flow[i]);
-        if (f <= 0.0) continue;
-        if (!m->nodes[a].integrates && m->nodes[a].quality_input > 0.0)
-            out_em[a] += f * m->nodes[a].quality_input;
-        else if (e->out_mode == GIA_OUT_REPLICATE)
-            out_em[a] += em[a];
-        else
-            out_em[a] += (out_tot[a] > 0.0) ? em[a] * (f / out_tot[a]) : 0.0;
-    }
-    ok = true;
-done:
-    free(q); free(out_tot); free(colour); free(flow); free(is_back);
-    return ok;
+    em_work w;
+    int     i;
+    if (work_run(m, t, &w, "", NULL) != GIA_OK) return false;
+    for (i = 0; i < m->n_nodes; i++) { em[i] = w.em[i]; out_em[i] = 0.0; }
+    for (i = 0; i < m->n_edges; i++)
+        if (m->edges[i].from >= 0)
+            out_em[m->edges[i].from] += pathway_emergy(m, i, w.flow, w.split, w.em);
+    work_free(&w);
+    return true;
 }
 
 double gia_emergy_excess(const gia_model *m, double t) {
@@ -2506,173 +2530,34 @@ double gia_emergy_excess(const gia_model *m, double t) {
     return excess;
 }
 
-/* ADR 0023: emergy per unit of the product's energy flow, [Bastianoni 2011 Sec2].
- *
- *   partition    every branch, a fed-back one included, has Em / (what is
- *                split), so all branches agree;
- *   replicate    each product has its own, Em / F;
- *   no product   what the component stores is its product: Em / (inflow - heat).
- *
- * The denominator of a partition is the one gia_emergy_at shares emergy out by:
- * the pathways that do not close a loop, or, where every product closes one,
- * those. A component has one transformity when its products agree on it. */
-static gia_status transformities(const gia_model *m, double t, const double *em,
-                                 double *node_tr, bool *node_def,
-                                 double *edge_tr, bool *edge_def) {
-    double    *q, *flow;
-    bool      *is_back;
-    char      *colour;
-    int        a, i, n = m->n_nodes;
-    size_t     ne = (size_t)(m->n_edges > 0 ? m->n_edges : 1);
-    gia_status st = GIA_E_NOMEM;
-
-    q       = (double *)calloc((size_t)n, sizeof(double));
-    colour  = (char   *)calloc((size_t)n, sizeof(char));
-    flow    = (double *)calloc(ne, sizeof(double));
-    is_back = (bool   *)calloc(ne, sizeof(bool));
-    if (!q || !colour || !flow || !is_back) goto done;
-    st = GIA_E_RANGE;
-    if (!gia_network_state(m, t, q, NULL)) goto done;
-
-    for (i = 0; i < m->n_edges; i++) {
-        flow[i] = fabs(gia_edge_flow(m, &m->edges[i], q, t));
-        if (edge_tr)  edge_tr[i]  = 0.0;
-        if (edge_def) edge_def[i] = false;
-    }
-    for (i = 0; i < n; i++)
-        if (colour[i] == 0) mark_back_edges(m, colour, is_back, i);
-
-    for (a = 0; a < n; a++) {
-        const gia_node *nd = &m->nodes[a];
-        const bool states  = !nd->integrates && nd->quality_input > 0.0;
-        double split = 0.0, value = 0.0, in = 0.0, heat = 0.0;
-        int    carrier = -1, products = 0;
-        bool   forward = false, mixed = false, agree = true;
-
-        for (i = 0; i < m->n_edges; i++)
-            if (m->edges[i].from == a && !is_used_energy(m, &m->edges[i]) &&
-                flow[i] > 0.0 && !is_back[i]) forward = true;
-        for (i = 0; i < m->n_edges; i++) {
-            const gia_edge *e = &m->edges[i];
-            if (e->to == a) in += flow[i];
-            if (e->from != a) continue;
-            if (is_used_energy(m, e)) { heat += flow[i]; continue; }
-            if (flow[i] <= 0.0 || is_back[i] == forward ||
-                e->out_mode == GIA_OUT_REPLICATE) continue;
-            /* Goods and money leaving one exchange share no unit to split. A
-             * component's own pathways all carry what it holds. */
-            if (split > 0.0 && m->nodes[a].is_module && gia_node_carrier(m, e->to) != carrier) mixed = true;
-            carrier = gia_node_carrier(m, e->to);
-            split += flow[i];
-        }
-        for (i = 0; i < m->n_edges; i++) {
-            const gia_edge *e = &m->edges[i];
-            const bool      rep = e->out_mode == GIA_OUT_REPLICATE;
-            double          v;
-            if (e->from != a || is_used_energy(m, e) || flow[i] <= 0.0) continue;
-            if (!states && !rep && (mixed || split <= 0.0)) {
-                if (is_back[i] != forward) agree = false;
-                continue;
-            }
-            v = states ? nd->quality_input : em[a] / (rep ? flow[i] : split);
-            if (!isfinite(v)) { agree = false; continue; }
-            if (edge_tr)  edge_tr[i]  = v;
-            if (edge_def) edge_def[i] = true;
-            if (is_back[i] == forward) continue;
-            if (products && fabs(v - value) > 1e-9 * fabs(value)) agree = false;
-            value = v;
-            products++;
-        }
-        if (states) {
-            value = nd->quality_input;
-            agree = true;
-        } else if (products == 0 && agree) {
-            const double stored = in - heat;
-            agree = nd->integrates && !nd->is_module && stored > 1e-9 * in &&
-                    isfinite(em[a] / stored);
-            if (agree) value = em[a] / stored;
-        }
-        if (node_tr)  node_tr[a]  = agree ? value : 0.0;
-        if (node_def) node_def[a] = agree;
-    }
-    st = GIA_OK;
-done:
-    free(q); free(colour); free(flow); free(is_back);
-    return st;
-}
-
-static gia_status em_fail(gia_status st, const char *reason, const char **why) {
-    if (why) *why = reason;
-    return st;
-}
-
-/* A pathway that carries emergy: not used energy, not a read control. */
-static bool carries_emergy(const gia_model *m, const gia_edge *e) {
-    return !is_used_energy(m, e) && !(e->role == GIA_ROLE_CONTROL && e->use_ratio <= 0.0);
-}
-
 gia_status gia_emergy_carried(const gia_model *m, double t, double *carried, const char **why) {
-    double    *em = NULL, *q = NULL, *flow = NULL, *out_tot = NULL;
+    em_work    w;
     gia_status st;
-    int        i, n;
+    int        i;
 
     if (!m || !carried || m->n_nodes <= 0)
         return em_fail(GIA_E_ARG, "gia_emergy_carried: NULL argument or empty model", why);
-    if ((st = gia_emergy_check_limits(m, why)) != GIA_OK) return st;
-    n       = m->n_nodes;
-    em      = (double *)calloc((size_t)n, sizeof(double));
-    q       = (double *)calloc((size_t)n, sizeof(double));
-    out_tot = (double *)calloc((size_t)n, sizeof(double));
-    flow    = (double *)calloc((size_t)(m->n_edges > 0 ? m->n_edges : 1), sizeof(double));
-    if (!em || !q || !out_tot || !flow) {
-        st = em_fail(GIA_E_NOMEM, "gia_emergy_carried: out of memory", why);
-        goto done;
-    }
-    if (!gia_emergy_at(m, t, em, NULL) || !gia_network_state(m, t, q, NULL)) {
-        st = em_fail(GIA_E_RANGE, "gia_emergy_carried: the network or emergy pass did not "
-                     "evaluate at t", why);
-        goto done;
-    }
-    for (i = 0; i < m->n_edges; i++) {
-        const gia_edge *e = &m->edges[i];
-        flow[i] = fabs(gia_edge_flow(m, e, q, t));
-        if (e->from >= 0 && carries_emergy(m, e)) out_tot[e->from] += flow[i];
-    }
-    for (i = 0; i < m->n_edges; i++) {
-        const gia_edge *e = &m->edges[i];
-        const int       a = e->from;
-        carried[i] = 0.0;
-        if (a < 0 || e->to < 0 || !carries_emergy(m, e) || flow[i] <= 0.0) continue;
-        if (!m->nodes[a].integrates && m->nodes[a].quality_input > 0.0)
-            carried[i] = flow[i] * m->nodes[a].quality_input;
-        else if (e->out_mode == GIA_OUT_REPLICATE)
-            carried[i] = em[a];
-        else
-            carried[i] = out_tot[a] > 0.0 ? em[a] * (flow[i] / out_tot[a]) : 0.0;
-    }
-    st = GIA_OK;
-done:
-    free(em); free(q); free(out_tot); free(flow);
-    return st;
+    st = work_run(m, t, &w, "gia_emergy_carried: the network or emergy pass did not evaluate at t",
+                  why);
+    if (st != GIA_OK) return st;
+    for (i = 0; i < m->n_edges; i++) carried[i] = pathway_emergy(m, i, w.flow, w.split, w.em);
+    work_free(&w);
+    return GIA_OK;
 }
 
 /* FR-EM-009. */
 gia_status gia_transformity_at(const gia_model *m, double t,
                                double *node_tr, bool *node_defined,
                                double *edge_tr, bool *edge_defined, const char **why) {
-    double    *em;
+    em_work    w;
     gia_status st;
     if (!m || m->n_nodes <= 0)
         return em_fail(GIA_E_ARG, "gia_transformity_at: NULL or empty model", why);
-    if ((st = gia_emergy_check_limits(m, why)) != GIA_OK) return st;
-    em = (double *)calloc((size_t)m->n_nodes, sizeof(double));
-    if (!em) return em_fail(GIA_E_NOMEM, "gia_transformity_at: out of memory", why);
-    st = gia_emergy_at(m, t, em, NULL)
-       ? transformities(m, t, em, node_tr, node_defined, edge_tr, edge_defined)
-       : GIA_E_RANGE;
-    free(em);
-    return st == GIA_OK ? st
-         : em_fail(st, "gia_transformity_at: the network did not evaluate at t", why);
+    st = work_run(m, t, &w, "gia_transformity_at: the network did not evaluate at t", why);
+    if (st != GIA_OK) return st;
+    transformities(m, &w, node_tr, node_defined, edge_tr, edge_defined);
+    work_free(&w);
+    return GIA_OK;
 }
 
 /* NFR-LIM-001. */
@@ -2684,8 +2569,8 @@ gia_status gia_emergy_check_limits(const gia_model *m, const char **why) {
         if (m->edges[i].from >= 0 && m->edges[i].out_mode == GIA_OUT_REPLICATE) replicates = 1;
     if (replicates && m->n_nodes > GIA_MAX_INFLOWS)
         return em_fail(GIA_E_LIMIT,
-                       "the emergy pass tracks co-production ancestry across at most "
-                       "GIA_MAX_INFLOWS (64) nodes; this model has more and a co-production "
+                       "the emergy pass takes at most GIA_MAX_INFLOWS (64) nodes in "
+                       "a model with a co-production; this model has more "
                        "(NFR-LIM-001)", why);
     for (b = 0; b < m->n_nodes; b++) {
         int count = 0;
@@ -2694,8 +2579,27 @@ gia_status gia_emergy_check_limits(const gia_model *m, const char **why) {
                 !is_used_energy(m, &m->edges[i])) count++;
         if (count > GIA_MAX_INFLOWS)
             return em_fail(GIA_E_LIMIT,
-                           "a node has more than GIA_MAX_INFLOWS (64) inflows, which the "
-                           "emergy pass cannot combine under rule 4 (NFR-LIM-001)", why);
+                           "a node has more than GIA_MAX_INFLOWS (64) inflows, past "
+                           "what the emergy pass takes (NFR-LIM-001)", why);
+    }
+    {   /* Track summing follows every path inside a loop, and there can be
+         * exponentially many (ADR 0024). Counted on the structure, so the
+         * answer does not change from one time to the next. */
+        track k;
+        long  steps;
+        if (!track_init(&k, m, NULL, NULL))
+            return em_fail(GIA_E_NOMEM, "gia_emergy_check_limits: out of memory", why);
+        for (b = 0; b < m->n_nodes && k.steps <= GIA_MAX_TRACK_STEPS / m->n_nodes; b++) {
+            k.on_path[b] = 1;
+            track_count(&k, b, GIA_MAX_TRACK_STEPS / m->n_nodes);
+            k.on_path[b] = 0;
+        }
+        steps = k.steps;
+        track_free(&k);
+        if (steps > GIA_MAX_TRACK_STEPS / m->n_nodes)
+            return em_fail(GIA_E_LIMIT,
+                           "the loops in this model hold more paths than the emergy pass follows "
+                           "(GIA_MAX_TRACK_STEPS; NFR-LIM-001)", why);
     }
     return GIA_OK;
 }

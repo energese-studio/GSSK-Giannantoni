@@ -1370,10 +1370,22 @@ static void test_val_le_corre_truffet(void) {
     static const em_node nB[] = { {"1",500}, {"3",0}, {"4",0}, {"5",0}, {"6",0}, {"x",0} };
     static const em_edge eB[] = { {"1","3",1,0}, {"3","4",1,1}, {"3","5",1,1}, {"4","6",1,0},
         {"5","6",0.5,0}, {"5","x",0.5,0}, {"6","5",0.2,0}, {"6","x",0.8,0} };
+    static const em_node n53[] = { {"1",1000}, {"2",500}, {"3",0}, {"4",0}, {"5",0}, {"6",0},
+        {"7",0}, {"8",0}, {"9",0}, {"10",0}, {"11",0}, {"13",0} };
+    static const em_edge e53[] = { {"1","3",1,0}, {"2","10",1,0}, {"3","4",5.0/8,0},
+        {"3","5",3.0/8,0}, {"4","6",1,1}, {"4","7",1,1}, {"5","7",0.8,0}, {"5","8",0.2,0},
+        {"6","9",0.2,0}, {"6","8",0.8,0}, {"7","9",2.0/3,0}, {"7","10",1.0/3,0},
+        {"10","4",1.0/3,0}, {"10","11",2.0/3,0}, {"9","13",1,0} };
+    static const em_node nA[] = { {"1",300}, {"3",0}, {"4",0}, {"5",0}, {"6",0}, {"7",0},
+        {"8",0} };
+    static const em_edge eA[] = { {"1","3",1,0}, {"3","4",1.0/6,0}, {"3","5",5.0/6,0},
+        {"4","6",1,0}, {"5","6",0.5,0}, {"5","7",0.5,0}, {"6","5",0.2,0}, {"6","8",0.8,0} };
     static const struct { const char *what; const em_node *n; int nn; const em_edge *e; int ne;
                           int arc; double want; } c[] = {
         { "Sec 5.1, arc [4;5] = 200", n51, COUNT(n51), e51, COUNT(e51), 4, 200.0 },
         { "Sec 5.2, arc [6;5] = 500", n52, COUNT(n52), e52, COUNT(e52), 6, 500.0 },
+        { "Sec 5.3, arc [9;13] = 734.44", n53, COUNT(n53), e53, COUNT(e53), 14, 6610.0 / 9 },
+        { "App. A, arc [6;5] = 35",   nA,  COUNT(nA),  eA,  COUNT(eA),  6, 35.0 },
         { "App. B, arc [6;5] = 100",  nB,  COUNT(nB),  eB,  COUNT(eB),  6, 100.0 } };
     int k;
 
@@ -1388,6 +1400,134 @@ static void test_val_le_corre_truffet(void) {
         ok(c[k].what, gia_emergy_carried(&m, 0.0, on, NULL) == GIA_OK &&
                       near_c(on[c[k].arc], c[k].want, 1e-9));
         gia_model_free(&m); cJSON_Delete(root);
+    }
+}
+
+/* The emergy at `to` from one unit at `at`, by walking every path in full: no
+ * sharing of partial results and no notion of a loop, unlike the engine. */
+static double walk_paths(const em_edge *e, int ne, const char *at, const char *to,
+                         const char **seen, int depth) {
+    double split = 0.0, sum = 0.0;
+    int    k, d;
+    if (!strcmp(at, to)) return 1.0;
+    for (k = 0; k < ne; k++) if (!strcmp(e[k].from, at)) split += e[k].flow;
+    seen[depth] = at;
+    for (k = 0; k < ne; k++) {
+        if (strcmp(e[k].from, at)) continue;
+        for (d = 0; d <= depth && strcmp(seen[d], e[k].to); d++) { }
+        if (d > depth)
+            sum += e[k].flow / split * walk_paths(e, ne, e[k].to, to, seen, depth + 1);
+    }
+    return sum;
+}
+
+/* Two sources, up to six components, and pathways drawn at random. With
+ * co_products, about a third of the components replicate. */
+static int random_net(em_node *n, em_edge *e, int nc, int co_products) {
+    static const char *const id[] = { "s", "r", "a", "b", "c", "d", "f", "g" };
+    int i, j, ne = 0;
+    for (i = 0; i < nc + 2; i++) { n[i].id = id[i]; n[i].quality = i < 2 ? 100.0 + 50 * i : 0.0; }
+    for (i = 0; i < nc + 2; i++) {
+        const int rep = co_products && i >= 2 && rand() % 3 == 0;
+        for (j = 2; j < nc + 2; j++) {
+            if (i == j || rand() % 5 > 1) continue;
+            e[ne].from = id[i]; e[ne].to = id[j];
+            e[ne].flow = 1 + rand() % 7; e[ne].replicate = rep;
+            ne++;
+        }
+    }
+    return ne;
+}
+
+/* Source: Le Corre & Truffet 2012 (J. Environ. Inform. 20:75): emergy is
+ * followed along each path from a source that visits no component twice, a split
+ * passing on its share. The oracle is that sum taken path by path, in full, on
+ * networks where every pathway splits. */
+/* Verifies: FR-EM-003, FR-EM-011, NFR-LIM-001 (T-EM-11) */
+static void test_em_tracks(void) {
+    static char buf[16384];
+    em_node     n[8], n2[8], big[10];
+    em_edge     e[64], e2[64], full[96];
+    gia_model   m;
+    cJSON      *root;
+    const char *why = NULL, *seen[8];
+    double      em[16], em2[16], want;
+    int         trial, i, j, k, nn, ne, path_bad = 0, order_bad = 0, size;
+
+    printf("\n[T-EM-11] emergy follows each path from a source, and no path twice through a component\n");
+    srand(20120202);
+    for (trial = 0; trial < 300; trial++) {
+        const int co = trial % 2;
+        nn = 2 + 3 + rand() % 4;
+        ne = random_net(n, e, nn - 2, co);
+        if (!steady_net(n, nn, e, ne, 1e6, &m, &root)) { path_bad++; continue; }
+        if (!gia_emergy_at(&m, 0.0, em, NULL)) path_bad++;
+        gia_model_free(&m); cJSON_Delete(root);
+        for (j = 2; j < nn && !co; j++) {
+            for (i = 0, want = 0.0; i < 2; i++) {
+                double out = 0.0;
+                for (k = 0; k < ne; k++) if (!strcmp(e[k].from, n[i].id)) out += e[k].flow;
+                if (out > 0.0)
+                    want += out * n[i].quality * walk_paths(e, ne, n[i].id, n[j].id, seen, 0);
+            }
+            if (!near_c(em[j], want, 1e-9)) {
+                if (!path_bad) printf("    trial %d: Em(%s) = %.10g, by path %.10g\n",
+                                      trial, n[j].id, em[j], want);
+                path_bad++;
+            }
+        }
+        /* The same network, written down in another order. */
+        memcpy(n2, n, sizeof n); memcpy(e2, e, sizeof e);
+        for (k = nn - 1; k > 0; k--) { em_node x = n2[k]; j = rand() % (k + 1); n2[k] = n2[j]; n2[j] = x; }
+        for (k = ne - 1; k > 0; k--) { em_edge x = e2[k]; j = rand() % (k + 1); e2[k] = e2[j]; e2[j] = x; }
+        if (!steady_net(n2, nn, e2, ne, 1e6, &m, &root)) { order_bad++; continue; }
+        if (!gia_emergy_at(&m, 0.0, em2, NULL)) order_bad++;
+        gia_model_free(&m); cJSON_Delete(root);
+        for (i = 0; i < nn; i++)
+            for (j = 0; j < nn; j++)
+                if (!strcmp(n[i].id, n2[j].id) && !near_c(em[i], em2[j], 1e-9)) order_bad++;
+    }
+    ok("150 random networks of splits: every Em is the sum over paths", path_bad == 0);
+    ok("300 random networks: the order of components and pathways changes nothing", order_bad == 0);
+
+    /* Every component feeds every other: 8 is followed, 9 is refused. */
+    for (size = 8; size <= 9; size++) {
+        static const char *const id[] = { "s","a","b","c","d","f","g","h","i","j" };
+        for (i = 0; i <= size; i++) { big[i].id = id[i]; big[i].quality = i ? 0.0 : 1.0; }
+        ne = 0;
+        full[ne].from = id[0]; full[ne].to = id[1]; full[ne].flow = 1; full[ne++].replicate = 0;
+        for (i = 1; i <= size; i++)
+            for (j = 1; j <= size; j++)
+                if (i != j) {
+                    full[ne].from = id[i]; full[ne].to = id[j];
+                    full[ne].flow = 1; full[ne++].replicate = 0;
+                }
+        if (!steady_net(big, size + 1, full, ne, 1e6, &m, &root)) { ok("loop seed loads", 0); return; }
+        if (size == 8) {
+            ok("8 components, each feeding every other: followed",
+               gia_emergy_at(&m, 0.0, em, NULL) && near_c(em[1], 1.0, 1e-9));
+        } else {
+            why = NULL;
+            ok("9: GIA_E_LIMIT, never a partial sum, and the reason names NFR-LIM-001",
+               gia_emergy_check_limits(&m, &why) == GIA_E_LIMIT && why &&
+               strstr(why, "NFR-LIM-001") && !gia_emergy_at(&m, 0.0, em, NULL));
+        }
+        gia_model_free(&m); cJSON_Delete(root);
+    }
+
+    /* A source is not fed: a pathway drawn into one carries nothing through it. */
+    snprintf(buf, sizeof buf, "{\"nodes\":[{\"id\":\"s\",\"type\":\"source\",\"value\":1.0,"
+             "\"quality_input\":10.0},{\"id\":\"r\",\"type\":\"source\",\"value\":1.0,"
+             "\"quality_input\":1.0},{\"id\":\"a\",\"type\":\"storage\",\"current_level\":1.0}],"
+             "\"edges\":[{\"source\":\"s\",\"target\":\"r\",\"logic\":\"constant\",\"weight\":1.0},"
+             "{\"source\":\"r\",\"target\":\"a\",\"logic\":\"constant\",\"weight\":2.0}],"
+             "\"simulation_params\":{\"t_val\":0.1,\"derivative_order\":1,\"generative_mode\":false}}");
+    if (load_seed(buf, &m, &root)) {
+        ok("a pathway into a source passes nothing through it",
+           gia_emergy_at(&m, 0.0, em, NULL) && near_c(em[2], 2.0, 1e-9));
+        gia_model_free(&m); cJSON_Delete(root);
+    } else {
+        ok("a pathway into a source passes nothing through it", 0);
     }
 }
 
@@ -3340,6 +3480,7 @@ int main(void) {
     test_val_odum_storage();
     test_val_published_chains();
     test_val_le_corre_truffet();
+    test_em_tracks();
     test_em_projection();
     test_em_limits();
     test_em_ordinal_forms();

@@ -323,19 +323,20 @@ Odum's rules, using the neutral vocabulary of `docs/emergy_synthesis.md`:
   **whole** emergy, because each required all of it. Emergy out exceeds emergy
   in, and the difference is the irreducible excess;
 - Odum's fourth rule — emergy is never counted twice — in **both** halves:
-  - an edge closing a cycle carries quantity but re-injects no emergy;
+  - emergy is followed from each source along every path that visits no
+    component twice, so what feeds back adds nothing where it has already been
+    (ADR 0024);
   - **co-products that reunite are maxed, not added.** If a process replicates,
     each product carries the whole emergy, so when two of them later arrive at
     the same component, summing would count that emergy twice. The engine takes
-    the maximum across inputs sharing a co-production ancestor and sums only
-    across inputs that do not.
+    the maximum over paths from one source that parted at a co-production, and
+    sums over paths that parted at a split and over sources.
 
   That second half is not a blanket maximum over a process's inputs, and the
   distinction matters: two genuinely independent sources contribute independent
   emergy and are summed. Applying a maximum there would discard real emergy.
-  Shared ancestry is *detected* from the graph rather than declared by the
-  modeller, because whether two inflows descend from one co-production is a
-  fact about the topology and not a judgement call.
+  Where paths part is *found* from the graph rather than declared by the
+  modeller, because it is a fact about the topology and not a judgement call.
 
   Odum's own example, solar driving wind and rain which then both drive a
   river: the river receives 10, not 20.

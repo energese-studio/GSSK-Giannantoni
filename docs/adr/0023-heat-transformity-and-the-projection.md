@@ -63,6 +63,9 @@ and reported 100% coverage.
 
 ## What this does not decide
 
+The first two points below describe the engine as this ADR left it. [ADR 0024](0024-emergy-path-by-path.md)
+decides both.
+
 - **Networks where paths cross inside a loop.** The pass finds loops by a depth-first walk and drops the
   one edge that closes each. That is not the same as excluding repeated passes *path by path*, which is
   what Tennenbaum's track summing and Le Corre and Truffet do. On Le Corre and Truffet (2012, J.
