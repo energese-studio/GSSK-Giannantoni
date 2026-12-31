@@ -6,6 +6,12 @@ All notable changes to GSSK are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+---
+
+## [6.0.3] — 2026-12-31
+
 ### Changed
 
 - **Links now name the `energese-studio` organisation, which `energese-project` was renamed to.** The README's badge, install command and citation, `CITATION.cff`, `package.json`, the docs site, the Guix recipe and this changelog's compare links are updated. GitHub forwards the old repository addresses only until someone else takes the old name, and does not forward GitHub Pages addresses. Older entries below keep the name that was current when they were written, and the `energese-project.github.io` repository is still called that.
