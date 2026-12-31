@@ -1105,6 +1105,342 @@ static void test_val_emergy_rules(void) {
     gia_model_free(&m); cJSON_Delete(root);
 }
 
+/* ------------------------------------------------------------------ *
+ * 7.2b Heat, transformity and the projection (ADR 0023)
+ * ------------------------------------------------------------------ */
+
+/* A steady network of constant flows. Stocks are 1e6, so no answer can be an
+ * emergy per unit of stock by accident. */
+typedef struct { const char *id; double quality; } em_node;   /* quality: source; -1: sink */
+typedef struct { const char *from, *to; double flow; int replicate; } em_edge;
+
+static int steady_net(const em_node *n, int nn, const em_edge *e, int ne, double stock,
+                      gia_model *m, cJSON **root) {
+    static char buf[16384];
+    int k, len = snprintf(buf, sizeof buf, "{\"nodes\":[");
+    for (k = 0; k < nn; k++) {
+        if (n[k].quality > 0.0)
+            len += snprintf(buf + len, sizeof buf - (size_t)len, "%s{\"id\":\"%s\",\"type\":"
+                            "\"source\",\"value\":1.0,\"quality_input\":%.17g}", k ? "," : "",
+                            n[k].id, n[k].quality);
+        else
+            len += snprintf(buf + len, sizeof buf - (size_t)len, "%s{\"id\":\"%s\",\"type\":"
+                            "\"%s\",\"current_level\":%.17g}", k ? "," : "", n[k].id,
+                            n[k].quality < 0.0 ? "sink" : "storage",
+                            n[k].quality < 0.0 ? 0.0 : stock);
+    }
+    len += snprintf(buf + len, sizeof buf - (size_t)len, "],\"edges\":[");
+    for (k = 0; k < ne; k++)
+        len += snprintf(buf + len, sizeof buf - (size_t)len, "%s{\"source\":\"%s\",\"target\":"
+                        "\"%s\",\"logic\":\"constant\",\"weight\":%.17g,\"output_mode\":\"%s\"}",
+                        k ? "," : "", e[k].from, e[k].to, e[k].flow,
+                        e[k].replicate ? "replicate" : "partition");
+    snprintf(buf + len, sizeof buf - (size_t)len, "],\"simulation_params\":{\"t_val\":0.1,"
+             "\"derivative_order\":1,\"generative_mode\":false}}");
+    return load_seed(buf, m, root);
+}
+
+#define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
+
+/* Em and Tr of every node; tr < 0 means "has none". */
+static void steady_check(const char *name, const em_node *n, int nn, const em_edge *e, int ne,
+                         const double *em_want, const double *tr_want, double stock) {
+    gia_model   m;
+    cJSON      *root;
+    const char *why = NULL;
+    double      em[16], tr[16], etr[32];
+    bool        def[16], edef[32];
+    char        label[160];
+    int         k, good_em = 1, good_tr = 1, good_heat = 1;
+
+    if (!steady_net(n, nn, e, ne, stock, &m, &root)) { ok(name, 0); return; }
+    if (!gia_emergy_at(&m, 0.0, em, NULL) ||
+        gia_transformity_at(&m, 0.0, tr, def, etr, edef, &why) != GIA_OK) {
+        ok(name, 0);
+    } else {
+        for (k = 0; k < nn; k++) {
+            if (!near_c(em[k], em_want[k], 1e-9)) {
+                printf("    %s: Em(%s) = %.10g, want %.10g\n", name, n[k].id, em[k], em_want[k]);
+                good_em = 0;
+            }
+            if (def[k] != (tr_want[k] >= 0.0) || (def[k] && !near_c(tr[k], tr_want[k], 1e-9))) {
+                printf("    %s: Tr(%s) = %.10g, want %.10g\n", name, n[k].id,
+                       def[k] ? tr[k] : -1.0, tr_want[k]);
+                good_tr = 0;
+            }
+        }
+        for (k = 0; k < ne; k++) {
+            const int to_sink = m.nodes[m.edges[k].to].kind == GIA_NODE_SINK;
+            if (to_sink == (int)edef[k]) good_heat = 0;
+        }
+        snprintf(label, sizeof label, "%s: emergy", name);        ok(label, good_em);
+        snprintf(label, sizeof label, "%s: transformity", name);  ok(label, good_tr);
+        snprintf(label, sizeof label, "%s: every product pathway has one, heat none", name);
+        ok(label, good_heat);
+    }
+    gia_model_free(&m); cJSON_Delete(root);
+}
+
+/* Source: the four rules, [02 p. 23]; Bastianoni et al. 2011, Ecol. Modell.
+ * 222:2903, rule 1: "All source emergy of a process is assigned to process
+ * output". Heat is not an output, so it carries none. FOLLOWS A PUBLISHED RULE:
+ * the networks are synthetic (GSSK Studio's worked examples) and the answers are
+ * worked by hand from the rules. Tr is Em over the product's energy flow. */
+/* Verifies: FR-EM-001, FR-EM-008, FR-EM-009 (T-EM-08, T-EM-09) */
+static void test_em_worked_networks(void) {
+    static const em_node n_chain[] = { {"sun",1}, {"P",0}, {"C",0}, {"T",0}, {"heat",-1} };
+    static const em_edge e_chain[] = { {"sun","P",1000,0}, {"P","heat",900,0}, {"P","C",100,0},
+        {"C","heat",90,0}, {"C","T",10,0}, {"T","heat",10,0} };
+    static const em_node n_fork[] = { {"sun",1}, {"A",0}, {"B",0}, {"C",0}, {"heat",-1} };
+    static const em_edge e_split[] = { {"sun","A",1000,0}, {"A","heat",500,0}, {"A","B",300,0},
+        {"A","C",200,0} };
+    static const em_edge e_cop[] = { {"sun","A",1000,0}, {"A","heat",500,0}, {"A","B",300,1},
+        {"A","C",200,1} };
+    static const em_node n_join[] = { {"sun",1}, {"A",0}, {"B",0}, {"C",0}, {"D",0}, {"heat",-1} };
+    static const em_edge e_cjoin[] = { {"sun","A",1000,0}, {"A","B",300,1}, {"A","C",200,1},
+        {"B","D",100,0}, {"C","D",50,0}, {"D","heat",150,0} };
+    static const em_edge e_sjoin[] = { {"sun","A",1000,0}, {"A","B",300,0}, {"A","C",200,0},
+        {"B","D",100,0}, {"C","D",50,0}, {"D","heat",150,0} };
+    static const em_node n_fb[] = { {"sun",1}, {"A",0}, {"B",0}, {"heat",-1} };
+    static const em_edge e_fb[] = { {"sun","A",1000,0}, {"A","heat",850,0}, {"A","B",200,0},
+        {"B","A",50,0}, {"B","heat",150,0} };
+    static const em_node n_two[] = { {"sun",1}, {"rain",1000}, {"A",0}, {"B",0}, {"heat",-1} };
+    static const em_edge e_two[] = { {"sun","A",1000,0}, {"rain","A",10,0}, {"A","heat",910,0},
+        {"A","B",100,0} };
+    static const em_node n_conv[] = { {"sun",1}, {"A",0}, {"B",0}, {"C",0}, {"D",0}, {"E",0},
+        {"heat",-1} };
+    static const em_edge e_conv[] = { {"sun","A",1000,0}, {"A","B",500,0}, {"A","C",500,0},
+        {"B","D",100,1}, {"B","E",100,1}, {"C","D",100,0}, {"D","heat",200,0} };
+    static const em_node n_store[] = { {"sun",60}, {"S",0}, {"heat",-1} };
+    static const em_edge e_store[] = { {"sun","S",10,0}, {"S","heat",4,0} };
+#define RUN(name, n, e, em, tr) steady_check(name, n, COUNT(n), e, COUNT(e), em, tr, 1e6)
+
+    printf("\n[T-EM-08, T-EM-09] heat carries no emergy; transformity is per energy flow\n");
+    RUN("chain", n_chain, e_chain, ((double[]){1000,1000,1000,1000,0}),
+        ((double[]){1,10,100,-1,0}));
+    /* The same flows through stocks ten times smaller: nothing changes. */
+    steady_check("chain, stocks / 10", n_chain, COUNT(n_chain), e_chain, COUNT(e_chain),
+                 (double[]){1000,1000,1000,1000,0}, (double[]){1,10,100,-1,0}, 1e5);
+    RUN("split", n_fork, e_split, ((double[]){1000,1000,600,400,0}), ((double[]){1,2,2,2,0}));
+    RUN("co-product", n_fork, e_cop, ((double[]){1000,1000,1000,1000,0}),
+        ((double[]){1,-1,1000.0/300,5,0}));
+    RUN("co-products reunited", n_join, e_cjoin, ((double[]){1000,1000,1000,1000,1000,0}),
+        ((double[]){1,-1,10,20,-1,0}));
+    RUN("splits reunited", n_join, e_sjoin, ((double[]){1000,1000,600,400,1000,0}),
+        ((double[]){1,2,6,8,-1,0}));
+    RUN("feedback", n_fb, e_fb, ((double[]){1000,1000,1000,0}), ((double[]){1,5,20,0}));
+    RUN("two sources", n_two, e_two, ((double[]){1000,10000,11000,11000,0}),
+        ((double[]){1,1000,110,110,0}));
+    RUN("converging paths", n_conv, e_conv, ((double[]){1000,1000,500,500,1000,500,0}),
+        ((double[]){1,1,5,5,-1,5,0}));
+    /* No product leaves, so what is stored is the product: 600 sej in 6 J. */
+    RUN("a growing store", n_store, e_store, ((double[]){600,600,0}), ((double[]){60,100,0}));
+#undef RUN
+    /* A store feeding a store and a gate: 6 sej split over 2 J and
+     * 0.1 * 2 * 5 = 1 J, so 2 sej/J, and the gate passes its 1 J on at 2. */
+    {
+        gia_model m;
+        cJSON    *root;
+        double    tr[6];
+        bool      def[6];
+        int       good = 0;
+        if (load_seed("{\"nodes\":[{\"id\":\"sun\",\"type\":\"source\",\"value\":6.0,"
+                      "\"quality_input\":1.0},{\"id\":\"k\",\"type\":\"source\",\"value\":5.0},"
+                      "{\"id\":\"A\",\"type\":\"storage\",\"current_level\":2.0},"
+                      "{\"id\":\"B\",\"type\":\"storage\",\"current_level\":0.0},"
+                      "{\"id\":\"gate\",\"type\":\"interaction\",\"module\":{\"k\":0.1}},"
+                      "{\"id\":\"C\",\"type\":\"storage\",\"current_level\":0.0}],\"edges\":["
+                      "{\"source\":\"sun\",\"target\":\"A\",\"weight\":1.0},"
+                      "{\"source\":\"A\",\"target\":\"B\",\"weight\":1.0},"
+                      "{\"source\":\"A\",\"target\":\"gate\",\"role\":\"energy\"},"
+                      "{\"source\":\"k\",\"target\":\"gate\",\"role\":\"control\",\"use_ratio\":0},"
+                      "{\"source\":\"gate\",\"target\":\"C\"}],\"simulation_params\":{\"t_val\":1.0,"
+                      "\"derivative_order\":1,\"generative_mode\":false}}", &m, &root)) {
+            good = gia_transformity_at(&m, 0.0, tr, def, NULL, NULL, NULL) == GIA_OK &&
+                   def[2] && near_c(tr[2], 2.0, 1e-9) && def[4] && near_c(tr[4], 2.0, 1e-9);
+            gia_model_free(&m); cJSON_Delete(root);
+        }
+        ok("a store feeding both a store and a gate has one transformity", good);
+    }
+    ok("gia_transformity_at: NULL model is GIA_E_ARG",
+       gia_transformity_at(NULL, 0.0, NULL, NULL, NULL, NULL, NULL) == GIA_E_ARG);
+}
+
+/* Source: Odum & Odum 2000, Modeling for All Scales, p. 396, items 17-18:
+ *   DQ = Jin - Jout - K1*Q,   St = Eq/Q,   DEq = Stin*Jin - St*Jout.
+ * FOLLOWS A PUBLISHED EQUATION. The stored emergy Eq loses St*Jout to the
+ * product and nothing to the depreciation K1*Q, which is rule 1 for heat. At
+ * steady state St*Jout = Stin*Jin, so St = Stin (K1 + K2)/K2 with Jout = K2*Q:
+ * for Stin = 100, K1 = 0.3, K2 = 0.1, St = 400. */
+/* Verifies: FR-EM-008, FR-EM-009, BR-003 (VAL-10) */
+static void test_val_odum_storage(void) {
+    static const char *seed =
+        "{\"nodes\":[{\"id\":\"src\",\"type\":\"source\",\"value\":10.0,\"quality_input\":100.0},"
+        "{\"id\":\"Q\",\"type\":\"storage\",\"current_level\":1.0},"
+        "{\"id\":\"use\",\"type\":\"storage\",\"current_level\":0.0},"
+        "{\"id\":\"heat\",\"type\":\"sink\"}],\"edges\":["
+        "{\"source\":\"src\",\"target\":\"Q\",\"weight\":1.0},"
+        "{\"source\":\"Q\",\"target\":\"heat\",\"weight\":0.3},"
+        "{\"source\":\"Q\",\"target\":\"use\",\"weight\":0.1}],"
+        "\"simulation_params\":{\"t_val\":200.0,\"derivative_order\":1,"
+        "\"generative_mode\":false}}";
+    gia_model m;
+    cJSON    *root;
+    double    em[4], tr[4], Q = 1.0, Eq = 100.0;
+    const double dt = 0.01;
+    int       k;
+
+    printf("\n[VAL-10] Odum & Odum 2000 p. 396: a storage with depreciation\n");
+    for (k = 0; k < 20000; k++) {                      /* his equations, stepped */
+        const double St = Eq / Q, Jin = 10.0, Jout = 0.1 * Q;
+        const double DQ = Jin - Jout - 0.3 * Q, DEq = 100.0 * Jin - St * Jout;
+        Q += DQ * dt; Eq += DEq * dt;
+    }
+    ok("his equations settle at St = 400", near_c(Eq / Q, 400.0, 1e-6));
+    if (!load_seed(seed, &m, &root)) { ok("seed loads", 0); return; }
+    ok("the engine gives the same transformity",
+       gia_emergy_at(&m, 200.0, em, tr) && near_c(tr[1], Eq / Q, 1e-6));
+    gia_model_free(&m); cJSON_Delete(root);
+}
+
+/* MATCHES PUBLISHED NUMBERS. Each stage of the two chains loses all but the
+ * next stage's power as heat.
+ *
+ * VAL-11, peer-reviewed: Odum 1988, Science 242:1132, Fig. 1, table. Energy
+ * (E3 J/day) 2000, 2, 0.002; solar emergy 2000 E3 sej/day at every stage; solar
+ * transformity 1, 1000, 1 000 000 sej/J.
+ *
+ * VAL-12, a book figure read in a preprint: Brown 2025 (SSRN 5253374, not
+ * peer-reviewed), Fig. 3(b, c), "after Odum, 2007". Power 4.1E7, 8.2E4, 90, 60,
+ * 1 J/time; transformity 1.0, 500, 4.6E5, 6.8E5, 4.1E7 sej/J. Printed to two
+ * figures, so compared to two figures. */
+/* Verifies: FR-EM-008, FR-EM-009, BR-003, BR-008 (VAL-11, VAL-12) */
+static void test_val_published_chains(void) {
+    static const em_node n88[] = { {"sun",1}, {"producers",0}, {"consumers",0}, {"recycle",0},
+        {"heat",-1} };
+    static const em_edge e88[] = { {"sun","producers",2.0e6,0}, {"producers","heat",1.998e6,0},
+        {"producers","consumers",2000,0}, {"consumers","heat",1998,0},
+        {"consumers","recycle",2,0} };
+    static const em_node n07[] = { {"solar",1}, {"marine",0}, {"geologic",0}, {"plant",0},
+        {"bulb",0}, {"light",0}, {"heat",-1} };
+    static const em_edge e07[] = { {"solar","marine",4.1e7,0}, {"marine","heat",4.1e7-8.2e4,0},
+        {"marine","geologic",8.2e4,0}, {"geologic","heat",8.2e4-90,0}, {"geologic","plant",90,0},
+        {"plant","heat",30,0}, {"plant","bulb",60,0}, {"bulb","heat",59,0},
+        {"bulb","light",1,0} };
+    static const double printed[] = { 500, 4.6e5, 6.8e5, 4.1e7 };
+    gia_model m;
+    cJSON    *root;
+    double    tr[8];
+    int       k, all = 1;
+
+    printf("\n[VAL-11, VAL-12] Odum's energy chains, printed transformities\n");
+    steady_check("Odum 1988 Fig. 1", n88, COUNT(n88), e88, COUNT(e88),
+                 (double[]){2e6,2e6,2e6,2e6,0}, (double[]){1,1000,1e6,1e6,0}, 1e6);
+    if (!steady_net(n07, COUNT(n07), e07, COUNT(e07), 1e9, &m, &root)) {
+        ok("Odum 2007 chain loads", 0); return;
+    }
+    if (!gia_emergy_at(&m, 0.0, NULL, tr)) all = 0;
+    for (k = 0; k < 4 && all; k++) {
+        char a[32], b[32];
+        snprintf(a, sizeof a, "%.1e", tr[k + 1]);
+        snprintf(b, sizeof b, "%.1e", printed[k]);
+        if (strcmp(a, b)) { printf("    %s: %s, printed %s\n", n07[k + 1].id, a, b); all = 0; }
+    }
+    ok("Odum 2007 (in Brown 2025 Fig. 3): 500, 4.6E5, 6.8E5, 4.1E7 to two figures", all);
+    gia_model_free(&m); cJSON_Delete(root);
+}
+
+/* MATCHES PUBLISHED NUMBERS, peer-reviewed: Le Corre & Truffet 2012, J. Environ.
+ * Inform. 20(2):75, whose networks 5.1 and 5.2 are Brown & Herendeen 1996
+ * (Ecol. Econ. 19:219) Figs. 8b and 9b. The emergy on one named arc:
+ *   Sec 5.1       [4;5] = 400*2/5 + 100*2/5 = 200   (split that feeds back)
+ *   Sec 5.2       [6;5] = 100 + max(400, 400) = 500 (reunited co-products)
+ *   Appendix B    [6;5] = 500 max(1/5, 1/2*1/5) = 100
+ * Their Sec 5.3 (6610/9) and Appendix A (35) are NOT reproduced: see ADR 0023,
+ * "What this does not decide". */
+/* Verifies: FR-EM-003, BR-003, BR-008 (VAL-13) */
+static void test_val_le_corre_truffet(void) {
+    static const em_node n51[] = { {"1",400}, {"2",100}, {"3",0}, {"4",0}, {"5",0} };
+    static const em_edge e51[] = { {"1","3",1,0}, {"2","4",1,0}, {"3","4",1,0}, {"4","3",0.6,0},
+        {"4","5",0.4,0} };
+    static const em_node n52[] = { {"1",400}, {"2",100}, {"3",0}, {"4",0}, {"5",0}, {"6",0},
+        {"7",0} };
+    static const em_edge e52[] = { {"1","3",1,0}, {"2","4",1,0}, {"3","4",1,1}, {"3","5",1,1},
+        {"4","6",1,0}, {"5","6",1,0}, {"6","5",1,1}, {"6","7",1,1} };
+    static const em_node nB[] = { {"1",500}, {"3",0}, {"4",0}, {"5",0}, {"6",0}, {"x",0} };
+    static const em_edge eB[] = { {"1","3",1,0}, {"3","4",1,1}, {"3","5",1,1}, {"4","6",1,0},
+        {"5","6",0.5,0}, {"5","x",0.5,0}, {"6","5",0.2,0}, {"6","x",0.8,0} };
+    static const struct { const char *what; const em_node *n; int nn; const em_edge *e; int ne;
+                          int arc; double want; } c[] = {
+        { "Sec 5.1, arc [4;5] = 200", n51, COUNT(n51), e51, COUNT(e51), 4, 200.0 },
+        { "Sec 5.2, arc [6;5] = 500", n52, COUNT(n52), e52, COUNT(e52), 6, 500.0 },
+        { "App. B, arc [6;5] = 100",  nB,  COUNT(nB),  eB,  COUNT(eB),  6, 100.0 } };
+    int k;
+
+    printf("\n[VAL-13] Le Corre & Truffet 2012: printed emergies on named arcs\n");
+    for (k = 0; k < COUNT(c); k++) {
+        gia_model m;
+        cJSON    *root;
+        double    on[16];
+        if (!steady_net(c[k].n, c[k].nn, c[k].e, c[k].ne, 1e6, &m, &root)) {
+            ok(c[k].what, 0); continue;
+        }
+        ok(c[k].what, gia_emergy_carried(&m, 0.0, on, NULL) == GIA_OK &&
+                      near_c(on[c[k].arc], c[k].want, 1e-9));
+        gia_model_free(&m); cJSON_Delete(root);
+    }
+}
+
+/* Oracle: rules 1-3 by hand on a GSSK-schema model. The sun (2 at transformity
+ * 50) sends 0.5 * 2 = 1 into A: Em(A) = 50. A co-produces B and C, so each
+ * carries 50, not a share. Before FR-EM-010 every emergy here was 0 and the
+ * coverage report said nothing had been lost. */
+/* Verifies: FR-EM-010 (T-EM-10) */
+static void test_em_projection(void) {
+    static const char *fmt =
+        "{\"nodes\":[{\"id\":\"sun\",\"type\":\"source\",\"value\":2.0,\"quality_input\":50.0},"
+        "{\"id\":\"A\",\"type\":\"storage\",\"value\":5.0%s},"
+        "{\"id\":\"B\",\"type\":\"storage\",\"value\":1.0},"
+        "{\"id\":\"C\",\"type\":\"storage\",\"value\":1.0}],\"edges\":["
+        "{\"id\":\"in\",\"origin\":\"sun\",\"target\":\"A\",\"logic\":\"linear\","
+        "\"params\":{\"k\":0.5}},"
+        "{\"id\":\"b\",\"origin\":\"A\",\"target\":\"B\",\"logic\":\"%s\",\"params\":{\"k\":0.2}%s},"
+        "{\"id\":\"c\",\"origin\":\"A\",\"target\":\"C\",\"logic\":\"linear\","
+        "\"params\":{\"k\":0.1}%s}],\"config\":{\"t_end\":1.0}}";
+#define REPL ",\"output_mode\":\"replicate\""
+#define PART ",\"output_mode\":\"partition\""
+    static const struct { const char *what, *node, *logic, *b, *c; double emB, emC; } k[] = {
+        { "co-product named on the pathways",        "",   "linear",      REPL, REPL, 50, 50 },
+        { "co-product named on the origin",          REPL, "linear",      "",   "",   50, 50 },
+        { "a pathway's own mode overrides its origin's", REPL, "linear",  PART, PART, 100.0/3, 50.0/3 },
+        { "a co-product through a gate",             "",   "interaction", REPL, REPL, 50, 50 },
+        { "no mode: a split",                        "",   "linear",      "",   "",   100.0/3, 50.0/3 } };
+    int i;
+
+    printf("\n[T-EM-10] projection carries transformity and co-production\n");
+    for (i = 0; i < COUNT(k); i++) {
+        char          buf[2048];
+        cJSON        *g, *out = NULL;
+        gia_coverage  cov;
+        gia_model     m;
+        double        em[8];
+        int           good = 0;
+        snprintf(buf, sizeof buf, fmt, k[i].node, k[i].logic, k[i].b, k[i].c);
+        g = cJSON_Parse(buf);
+        if (g && gia_project(g, &out, &cov) && out && gia_model_load(&m, out)) {
+            good = gia_emergy_at(&m, 0.0, em, NULL) && near_c(em[0], 50.0, 1e-9) &&
+                   near_c(em[1], 50.0, 1e-9) && near_c(em[2], k[i].emB, 1e-9) &&
+                   near_c(em[3], k[i].emC, 1e-9);
+            if (!good) printf("    Em = %g %g %g %g\n", em[0], em[1], em[2], em[3]);
+            gia_model_free(&m);
+        }
+        ok(k[i].what, good);
+        cJSON_Delete(out); cJSON_Delete(g);
+    }
+#undef REPL
+#undef PART
+}
+
 /* Source: NFR-LIM-001 (BR-009). 65 inflows into one component, and 65
  * components with a co-production: refused with GIA_E_LIMIT, where the
  * baseline silently dropped the 65th inflow and ignored ancestry past 64. */
@@ -3000,6 +3336,11 @@ int main(void) {
     test_em_interaction();
     test_em_global_balance();
     test_val_emergy_rules();
+    test_em_worked_networks();
+    test_val_odum_storage();
+    test_val_published_chains();
+    test_val_le_corre_truffet();
+    test_em_projection();
     test_em_limits();
     test_em_ordinal_forms();
     test_em_circle_product();

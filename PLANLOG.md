@@ -10,6 +10,19 @@ from an assumption.
 
 ---
 
+## [Emergy requirements added] — 2026-12-30
+
+Found by running GSSK Studio's eight worked emergy networks, and checking them against published ones.
+
+- **FR-EM-008, FR-EM-009, FR-EM-010 are new.** The baseline said source emergy goes to "output" and never
+  said that heat is not an output, never defined `_Tr`, and had no requirement on the projection's emergy
+  inputs. All three were wrong in the code ([ADR 0023](docs/adr/0023-heat-transformity-and-the-projection.md)).
+- **IF-OUT-001 allows an empty `_Tr` cell**, where a component has no single transformity.
+- **Open:** loops whose paths cross. Two of five printed values in Le Corre & Truffet (2012) are not
+  reproduced.
+
+---
+
 ## [Baseline amendments during implementation] — 2026-10-09
 
 Changes to `docs/requirements/` found necessary while implementing it. They are not a plan

@@ -172,6 +172,26 @@ kernel shall evaluate the global balance of [02 Eq 3.21] and solve it for one un
 - **Source:** [02 Eq 3.18–3.26]
 - **Verification:** T-EM-07, VAL-04 · **Priority:** Could · **Status:** implemented · **Task:** emergy-source-terms
 
+### FR-EM-008 — Heat carries no emergy
+Energy leaving a process for a sink is used energy, not a product. It shall carry no emergy and take no
+share of a partition, so all the emergy entering a process goes to its products (rule 1).
+- **Source:** [02 p. 23 rule 1]; Odum & Odum 2000 p. 396; ADR 0023
+- **Verification:** T-EM-08, VAL-10, VAL-11, VAL-12 · **Priority:** Must · **Status:** implemented · **Task:** —
+
+### FR-EM-009 — Transformity is per unit of energy flow
+The transformity of a pathway shall be the emergy it carries over the energy it carries, and that of a
+component the one its products share. It shall not depend on the size of a stock whose flows are
+unchanged. Where there is none (co-products of different sizes, no product and nothing stored, no flow)
+the kernel shall say so and not report 0 as a result.
+- **Source:** Odum 1988 Fig. 1; Bastianoni et al. 2011 §2; ADR 0023
+- **Verification:** T-EM-09, VAL-10, VAL-11, VAL-12 · **Priority:** Must · **Status:** implemented · **Task:** —
+
+### FR-EM-010 — The projection carries emergy's inputs
+Projecting a GSSK model shall carry `quality_input` on a source or constant, and `output_mode` on a
+pathway, taken from the pathway or else from its origin.
+- **Source:** `gssk.schema.json`; ADR 0011 (nothing is silently substituted); ADR 0023
+- **Verification:** T-EM-10 · **Priority:** Must · **Status:** implemented · **Task:** —
+
 ### 2.3 Maximum Ordinality Principle
 
 ### FR-MOP-001 — First Fundamental Equation, one couple, affine-power boundary condition

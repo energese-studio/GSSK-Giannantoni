@@ -119,6 +119,9 @@ Columns: ID · Verifies · Level · Oracle / procedure · Mutation that must fai
 | T-EM-05 | FR-EM-005 | Unit | Binary, duet, duet-binary shapes and values | Transpose duet-binary | `test_mop.c` |
 | T-EM-06 | FR-EM-006 | Unit | [06b Eq 2] reduced form; `l∘l` stored `[l, l]`, reduces to `l²` | Store `l²` | `test_mop.c` |
 | T-EM-07 | FR-EM-007 | Unit | [02 Eq 3.23–3.26] on S = 10,000, F = 20,000, Z = 30,000, Y = 7,500: case A balances; case B gives `Φ_D = 30,000`, `Φ_E = 15,000` | Factor 4 in case B | `test_mop.c` |
+| T-EM-08 | FR-EM-001, FR-EM-008 | Integration | Eight worked networks, by hand from the four rules: each process's whole emergy goes to its products, a sink receives 0 | Give a sink a share | `test_mop.c` |
+| T-EM-09 | FR-EM-009 | Integration | The same networks: Tr = Em / product flow; unchanged when every stock is divided by 10; none for unequal co-products or a component with no product | Divide by the stock | `test_mop.c` |
+| T-EM-10 | FR-EM-010 | Integration | A GSSK model with `quality_input` 50 and a co-production, named on the pathways, on the origin, or through a gate: each product carries 50 | Drop either field | `test_mop.c` |
 
 ### 7.3 Maximum Ordinality Principle
 
@@ -220,6 +223,10 @@ Columns: ID · Verifies · Level · Oracle / procedure · Mutation that must fai
 | VAL-07 | BR-007 | Validation | The three source-determined verdicts (PLAN R7): First Equation transported, Second Equation and EQS imposed | — | `test_mop_emergence.c` |
 | VAL-08 | BR-010 | Validation | Every erratum X1–X12 has a test that the printed form fails its oracle | Rename an erratum's assertion | `test_mop.c`, `test_mop_emergence.c`; `scripts/check_errata.sh` |
 | VAL-09 | BR-009 | Inspection | README and docs claim nothing beyond `implemented` requirements; PLAN §6 exclusions are documented | — | Review checklist; last run recorded in PLANLOG.md (`requirements-status`) |
+| VAL-10 | BR-003, FR-EM-008, FR-EM-009 | Validation | *Published equation.* Odum & Odum 2000 p. 396, a storage with depreciation, stepped to steady state: St = Stin (K1 + K2)/K2 = 400 | — | `test_mop.c` |
+| VAL-11 | BR-003, BR-008, FR-EM-008, FR-EM-009 | Validation | *Published numbers, peer-reviewed.* Odum 1988 Fig. 1: 2000, 2, 0.002 E3 J/day; 2000 E3 sej/day throughout; 1, 1000, 1 000 000 sej/J | — | `test_mop.c` |
+| VAL-12 | BR-003, BR-008, FR-EM-008, FR-EM-009 | Validation | *Published numbers, not peer-reviewed.* Odum 2007 as redrawn in Brown 2025 (preprint) Fig. 3: 500, 4.6E5, 6.8E5, 4.1E7 sej/J, to the two printed figures | — | `test_mop.c` |
+| VAL-13 | BR-003, BR-008, FR-EM-003 | Validation | *Published numbers, peer-reviewed.* Le Corre & Truffet 2012: Sec 5.1 200, Sec 5.2 500, App. B 100. Sec 5.3 and App. A are not reproduced (ADR 0023) | — | `test_mop.c` |
 
 ## 8. Entry and exit criteria
 

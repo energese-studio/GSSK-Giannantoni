@@ -642,9 +642,30 @@ double gia_edge_flow(const gia_model *m, const gia_edge *e, const double *q,
 /* Empower (emergy per unit time) and transformity per component at time t.
  * Either output array may be NULL; both are length n_nodes.
  *
- * `tr[i]` is emergy per unit quantity, so it is the *quality* of component i,
- * and it is why two components holding the same amount are not equivalent. */
+ * Heat to a sink is used energy, not a product: it carries no emergy and takes
+ * no share of a split (rule 1; ADR 0023), so em[] of a sink is 0.
+ *
+ * `tr[i]` is the transformity of what component i produces, emergy per unit of
+ * energy flow, not per unit of stock. It is 0 where the component has no single
+ * one; gia_transformity_at says which components those are. */
 bool gia_emergy_at(const gia_model *m, double t, double *em, double *tr);
+
+/* FR-EM-009 (ADR 0023) — transformities at t. Any output may be NULL; node
+ * outputs are length n_nodes, edge outputs n_edges.
+ *
+ *   a pathway    the emergy it carries over the quantity it carries: a
+ *                source's declared quality_input; Em / (total split) on a
+ *                partition; Em / F on each co-product.
+ *   a component  the transformity of its products, when they agree on one. A
+ *                component with no product is a store, and has
+ *                Em / (inflow - heat).
+ *
+ * *_defined is false, and the value 0, where there is none: co-products of
+ * different sizes, no product and nothing being stored, no flow, or a split
+ * between carriers. */
+gia_status gia_transformity_at(const gia_model *m, double t,
+                               double *node_tr, bool *node_defined,
+                               double *edge_tr, bool *edge_defined, const char **why);
 
 /* Emergy created at co-productions over the whole network at time t:
  *
@@ -671,7 +692,7 @@ gia_status gia_emergy_source_term(const gia_model *m, double t, int node,
  * pass's rules: a source's pathways carry flow x quality_input; a replicating
  * pathway carries its origin's whole empower; a partition carries the origin's
  * empower in proportion to its flow among the origin's outgoing pathways. A
- * used leg, and a read control, carry none. Unlike the pass's own accounting,
+ * used leg, heat to a sink, and a read control carry none. Unlike the pass's own accounting,
  * a pathway that closes a loop is not zeroed: it carries what rides on it.
  * carried has n_edges entries. GIA_E_LIMIT past the pass's limits;
  * GIA_E_NOMEM. */

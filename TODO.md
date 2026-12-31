@@ -689,6 +689,11 @@ general-purpose ODE library. The wedge is:
       whole inflow for a two-way co-production — the irreducible excess as a
       number. `_Em` and `_Tr` columns per component in the CSV, and an emergy
       block in the terminal summary.
+- [x] Heat to a sink carries no emergy, transformity is per unit of energy flow, and the projection
+      keeps `quality_input` and `output_mode` (ADR 0023).
+- [ ] Emergy per path (track summing), so that a network whose paths cross inside a loop matches Le
+      Corre & Truffet 2012 Sec 5.3 and App. A and no result depends on node order (ADR 0023,
+      "What this does not decide").
 - [x] The **max** co-product rule, as Odum's fourth rule: inflows that share a co-production
       ancestor take the maximum, and independent inflows sum (`combine_inflows`; VAL-03 checks all
       four rules through the network engine). "MAX of every input" was a misreading: it would

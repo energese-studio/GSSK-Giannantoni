@@ -2298,6 +2298,20 @@ static double combine_inflows(int n, int count, const char *masks,
     return total;
 }
 
+/* Transformities at t, given the empower `em` of each component. Any output
+ * may be NULL. */
+static gia_status transformities(const gia_model *m, double t, const double *em,
+                                 double *node_tr, bool *node_def,
+                                 double *edge_tr, bool *edge_def);
+
+/* Used energy: heat leaving a process for a sink (Odum SecV), or a module's
+ * `used` leg. It is not a product, so rule 1 gives it no emergy, and it takes
+ * no share of a partition (ADR 0023). */
+static bool is_used_energy(const gia_model *m, const gia_edge *e) {
+    return e->role == GIA_ROLE_USED ||
+           (e->to >= 0 && m->nodes[e->to].kind == GIA_NODE_SINK);
+}
+
 bool gia_emergy_at(const gia_model *m, double t, double *em, double *tr) {
     double *q = NULL, *flow = NULL, *em_in = NULL, *out_tot = NULL;
     double *em_prev = NULL;
@@ -2339,10 +2353,10 @@ bool gia_emergy_at(const gia_model *m, double t, double *em, double *tr) {
 
     /* Total energy leaving each component, which is the denominator a partition
      * shares emergy out in proportion to. The used energy is not a product:
-     * it carries no emergy onward (ADR 0017), so it takes no share. */
+     * it carries no emergy onward (ADRs 0017, 0023), so it takes no share. */
     for (i = 0; i < m->n_edges; i++) {
         int a = m->edges[i].from;
-        if (a < 0 || is_back[i] || m->edges[i].role == GIA_ROLE_USED) continue;
+        if (a < 0 || is_back[i] || is_used_energy(m, &m->edges[i])) continue;
         out_tot[a] += fabs(flow[i]);
     }
 
@@ -2369,7 +2383,7 @@ bool gia_emergy_at(const gia_model *m, double t, double *em, double *tr) {
                 double f, carried;
 
                 if (a < 0 || e->to != b || is_back[i]) continue;
-                if (e->role == GIA_ROLE_USED) continue;
+                if (is_used_energy(m, e)) continue;
                 f = fabs(flow[i]);
                 if (f <= 0.0) continue;
 
@@ -2407,16 +2421,9 @@ bool gia_emergy_at(const gia_model *m, double t, double *em, double *tr) {
     }
 
     if (em) memcpy(em, em_in, (size_t)n * sizeof(double));
-    if (tr) {
-        for (i = 0; i < n; i++) {
-            /* Transformity is emergy per unit quantity: the component's quality.
-             * A source states its own rather than deriving one. */
-            if (!m->nodes[i].integrates && m->nodes[i].quality_input > 0.0)
-                tr[i] = m->nodes[i].quality_input;
-            else
-                tr[i] = (fabs(q[i]) > GIA_EPS) ? em_in[i] / q[i] : 0.0;
-        }
-    }
+    /* 0 where the component has no single transformity; gia_transformity_at
+     * says which those are. */
+    if (tr && transformities(m, t, em_in, tr, NULL, NULL, NULL) != GIA_OK) goto done;
     ok = true;
 
 done:
@@ -2452,7 +2459,7 @@ static bool emergy_out(const gia_model *m, double t, double *em, double *out_em)
         if (colour[i] == 0) mark_back_edges(m, colour, is_back, i);
     for (i = 0; i < m->n_edges; i++) {
         int a = m->edges[i].from;
-        if (a < 0 || is_back[i] || m->edges[i].role == GIA_ROLE_USED) continue;
+        if (a < 0 || is_back[i] || is_used_energy(m, &m->edges[i])) continue;
         out_tot[a] += fabs(flow[i]);
     }
 
@@ -2461,7 +2468,7 @@ static bool emergy_out(const gia_model *m, double t, double *em, double *out_em)
         int    a = e->from;
         double f;
         if (a < 0 || e->to < 0 || is_back[i]) continue;
-        if (e->role == GIA_ROLE_USED) continue;     /* carries no emergy */
+        if (is_used_energy(m, e)) continue;         /* carries no emergy */
         f = fabs(flow[i]);
         if (f <= 0.0) continue;
         if (!m->nodes[a].integrates && m->nodes[a].quality_input > 0.0)
@@ -2499,14 +2506,109 @@ double gia_emergy_excess(const gia_model *m, double t) {
     return excess;
 }
 
+/* ADR 0023: emergy per unit of the product's energy flow, [Bastianoni 2011 Sec2].
+ *
+ *   partition    every branch, a fed-back one included, has Em / (what is
+ *                split), so all branches agree;
+ *   replicate    each product has its own, Em / F;
+ *   no product   what the component stores is its product: Em / (inflow - heat).
+ *
+ * The denominator of a partition is the one gia_emergy_at shares emergy out by:
+ * the pathways that do not close a loop, or, where every product closes one,
+ * those. A component has one transformity when its products agree on it. */
+static gia_status transformities(const gia_model *m, double t, const double *em,
+                                 double *node_tr, bool *node_def,
+                                 double *edge_tr, bool *edge_def) {
+    double    *q, *flow;
+    bool      *is_back;
+    char      *colour;
+    int        a, i, n = m->n_nodes;
+    size_t     ne = (size_t)(m->n_edges > 0 ? m->n_edges : 1);
+    gia_status st = GIA_E_NOMEM;
+
+    q       = (double *)calloc((size_t)n, sizeof(double));
+    colour  = (char   *)calloc((size_t)n, sizeof(char));
+    flow    = (double *)calloc(ne, sizeof(double));
+    is_back = (bool   *)calloc(ne, sizeof(bool));
+    if (!q || !colour || !flow || !is_back) goto done;
+    st = GIA_E_RANGE;
+    if (!gia_network_state(m, t, q, NULL)) goto done;
+
+    for (i = 0; i < m->n_edges; i++) {
+        flow[i] = fabs(gia_edge_flow(m, &m->edges[i], q, t));
+        if (edge_tr)  edge_tr[i]  = 0.0;
+        if (edge_def) edge_def[i] = false;
+    }
+    for (i = 0; i < n; i++)
+        if (colour[i] == 0) mark_back_edges(m, colour, is_back, i);
+
+    for (a = 0; a < n; a++) {
+        const gia_node *nd = &m->nodes[a];
+        const bool states  = !nd->integrates && nd->quality_input > 0.0;
+        double split = 0.0, value = 0.0, in = 0.0, heat = 0.0;
+        int    carrier = -1, products = 0;
+        bool   forward = false, mixed = false, agree = true;
+
+        for (i = 0; i < m->n_edges; i++)
+            if (m->edges[i].from == a && !is_used_energy(m, &m->edges[i]) &&
+                flow[i] > 0.0 && !is_back[i]) forward = true;
+        for (i = 0; i < m->n_edges; i++) {
+            const gia_edge *e = &m->edges[i];
+            if (e->to == a) in += flow[i];
+            if (e->from != a) continue;
+            if (is_used_energy(m, e)) { heat += flow[i]; continue; }
+            if (flow[i] <= 0.0 || is_back[i] == forward ||
+                e->out_mode == GIA_OUT_REPLICATE) continue;
+            /* Goods and money leaving one exchange share no unit to split. A
+             * component's own pathways all carry what it holds. */
+            if (split > 0.0 && m->nodes[a].is_module && gia_node_carrier(m, e->to) != carrier) mixed = true;
+            carrier = gia_node_carrier(m, e->to);
+            split += flow[i];
+        }
+        for (i = 0; i < m->n_edges; i++) {
+            const gia_edge *e = &m->edges[i];
+            const bool      rep = e->out_mode == GIA_OUT_REPLICATE;
+            double          v;
+            if (e->from != a || is_used_energy(m, e) || flow[i] <= 0.0) continue;
+            if (!states && !rep && (mixed || split <= 0.0)) {
+                if (is_back[i] != forward) agree = false;
+                continue;
+            }
+            v = states ? nd->quality_input : em[a] / (rep ? flow[i] : split);
+            if (!isfinite(v)) { agree = false; continue; }
+            if (edge_tr)  edge_tr[i]  = v;
+            if (edge_def) edge_def[i] = true;
+            if (is_back[i] == forward) continue;
+            if (products && fabs(v - value) > 1e-9 * fabs(value)) agree = false;
+            value = v;
+            products++;
+        }
+        if (states) {
+            value = nd->quality_input;
+            agree = true;
+        } else if (products == 0 && agree) {
+            const double stored = in - heat;
+            agree = nd->integrates && !nd->is_module && stored > 1e-9 * in &&
+                    isfinite(em[a] / stored);
+            if (agree) value = em[a] / stored;
+        }
+        if (node_tr)  node_tr[a]  = agree ? value : 0.0;
+        if (node_def) node_def[a] = agree;
+    }
+    st = GIA_OK;
+done:
+    free(q); free(colour); free(flow); free(is_back);
+    return st;
+}
+
 static gia_status em_fail(gia_status st, const char *reason, const char **why) {
     if (why) *why = reason;
     return st;
 }
 
-/* A pathway that moves quantity: not a used leg, not a read control. */
-static bool carries_quantity(const gia_edge *e) {
-    return e->role != GIA_ROLE_USED && !(e->role == GIA_ROLE_CONTROL && e->use_ratio <= 0.0);
+/* A pathway that carries emergy: not used energy, not a read control. */
+static bool carries_emergy(const gia_model *m, const gia_edge *e) {
+    return !is_used_energy(m, e) && !(e->role == GIA_ROLE_CONTROL && e->use_ratio <= 0.0);
 }
 
 gia_status gia_emergy_carried(const gia_model *m, double t, double *carried, const char **why) {
@@ -2534,13 +2636,13 @@ gia_status gia_emergy_carried(const gia_model *m, double t, double *carried, con
     for (i = 0; i < m->n_edges; i++) {
         const gia_edge *e = &m->edges[i];
         flow[i] = fabs(gia_edge_flow(m, e, q, t));
-        if (e->from >= 0 && carries_quantity(e)) out_tot[e->from] += flow[i];
+        if (e->from >= 0 && carries_emergy(m, e)) out_tot[e->from] += flow[i];
     }
     for (i = 0; i < m->n_edges; i++) {
         const gia_edge *e = &m->edges[i];
         const int       a = e->from;
         carried[i] = 0.0;
-        if (a < 0 || e->to < 0 || !carries_quantity(e) || flow[i] <= 0.0) continue;
+        if (a < 0 || e->to < 0 || !carries_emergy(m, e) || flow[i] <= 0.0) continue;
         if (!m->nodes[a].integrates && m->nodes[a].quality_input > 0.0)
             carried[i] = flow[i] * m->nodes[a].quality_input;
         else if (e->out_mode == GIA_OUT_REPLICATE)
@@ -2552,6 +2654,25 @@ gia_status gia_emergy_carried(const gia_model *m, double t, double *carried, con
 done:
     free(em); free(q); free(out_tot); free(flow);
     return st;
+}
+
+/* FR-EM-009. */
+gia_status gia_transformity_at(const gia_model *m, double t,
+                               double *node_tr, bool *node_defined,
+                               double *edge_tr, bool *edge_defined, const char **why) {
+    double    *em;
+    gia_status st;
+    if (!m || m->n_nodes <= 0)
+        return em_fail(GIA_E_ARG, "gia_transformity_at: NULL or empty model", why);
+    if ((st = gia_emergy_check_limits(m, why)) != GIA_OK) return st;
+    em = (double *)calloc((size_t)m->n_nodes, sizeof(double));
+    if (!em) return em_fail(GIA_E_NOMEM, "gia_transformity_at: out of memory", why);
+    st = gia_emergy_at(m, t, em, NULL)
+       ? transformities(m, t, em, node_tr, node_defined, edge_tr, edge_defined)
+       : GIA_E_RANGE;
+    free(em);
+    return st == GIA_OK ? st
+         : em_fail(st, "gia_transformity_at: the network did not evaluate at t", why);
 }
 
 /* NFR-LIM-001. */
@@ -2570,7 +2691,7 @@ gia_status gia_emergy_check_limits(const gia_model *m, const char **why) {
         int count = 0;
         for (i = 0; i < m->n_edges; i++)
             if (m->edges[i].from >= 0 && m->edges[i].to == b &&
-                m->edges[i].role != GIA_ROLE_USED) count++;
+                !is_used_energy(m, &m->edges[i])) count++;
         if (count > GIA_MAX_INFLOWS)
             return em_fail(GIA_E_LIMIT,
                            "a node has more than GIA_MAX_INFLOWS (64) inflows, which the "
@@ -3141,6 +3262,7 @@ bool gia_write_trajectories(const gia_model *m, const char *path, int steps) {
     FILE   *f;
     int     i, s;
     double  dt;
+    bool   *def;
     double *q, *em, *tr, *dp;
 
     if (!m || !path) return false;
@@ -3169,8 +3291,9 @@ bool gia_write_trajectories(const gia_model *m, const char *path, int steps) {
     em = (double *)calloc((size_t)m->n_nodes, sizeof(double));
     tr = (double *)calloc((size_t)m->n_nodes, sizeof(double));
     dp = (double *)calloc((size_t)m->n_nodes, sizeof(double));
-    if (!q || !em || !tr || !dp) {
-        free(q); free(em); free(tr); free(dp);
+    def = (bool  *)calloc((size_t)m->n_nodes, sizeof(bool));
+    if (!q || !em || !tr || !dp || !def) {
+        free(q); free(em); free(tr); free(dp); free(def);
         fclose(f); return false;
     }
 
@@ -3181,14 +3304,20 @@ bool gia_write_trajectories(const gia_model *m, const char *path, int steps) {
 
         (void)gia_sample_at(m, t, q, NULL, NULL, NULL);
         /* A model past the emergy pass's limits is refused, not truncated
-         * (NFR-LIM-001): its emergy cells are left empty. */
-        have_em = gia_emergy_at(m, t, em, tr);
+         * (NFR-LIM-001): its emergy cells are left empty. So is
+         * the transformity of a component that has no single one (ADR 0023):
+         * a 0 would read as a result. */
+        have_em = gia_emergy_at(m, t, em, NULL) &&
+                  gia_transformity_at(m, t, tr, def, NULL, NULL, NULL) == GIA_OK;
         have_dp = gia_drift_projection(m, t, dt, dp, NULL) == GIA_OK;
 
         fprintf(f, "%.6f", t);
         for (i = 0; i < m->n_nodes; i++) {
             fprintf(f, ",%.10g,", q[i]);
-            if (have_em) fprintf(f, "%.10g,%.10g,", em[i], tr[i]); else fprintf(f, ",,");
+            if (have_em) fprintf(f, "%.10g", em[i]);
+            fprintf(f, ",");
+            if (have_em && def[i]) fprintf(f, "%.10g", tr[i]);
+            fprintf(f, ",");
             if (have_dp) fprintf(f, "%.10g", dp[i]);
         }
         fprintf(f, ",%.10g,", gia_conservation_residual(m, t));
@@ -3196,7 +3325,7 @@ bool gia_write_trajectories(const gia_model *m, const char *path, int steps) {
         fprintf(f, "\n");
     }
 
-    free(q); free(em); free(tr); free(dp);
+    free(q); free(em); free(tr); free(dp); free(def);
     fclose(f);
     return true;
 }
@@ -3514,15 +3643,31 @@ void gia_print_trajectories(const gia_model *m, int steps) {
                       : "state-dependent -- no solution drift is defined (FR-IDC-011)");
         double *em = (double *)calloc((size_t)m->n_nodes, sizeof(double));
         double *tr = (double *)calloc((size_t)m->n_nodes, sizeof(double));
-        if (em && tr && gia_emergy_at(m, m->t_end, em, tr)) {
+        bool   *def = (bool *)calloc((size_t)m->n_nodes, sizeof(bool));
+        double *etr = (double *)calloc((size_t)(m->n_edges > 0 ? m->n_edges : 1),
+                                       sizeof(double));
+        bool   *edef = (bool *)calloc((size_t)(m->n_edges > 0 ? m->n_edges : 1),
+                                      sizeof(bool));
+        if (em && tr && def && etr && edef && gia_emergy_at(m, m->t_end, em, NULL) &&
+            gia_transformity_at(m, m->t_end, tr, def, etr, edef, NULL) == GIA_OK) {
             double xs = gia_emergy_excess(m, m->t_end);
-            printf("\n  emergy at t = %g   (empower, and transformity Em/Q)\n",
+            printf("\n  emergy at t = %g   (empower, and transformity of the product)\n",
                    m->t_end);
             printf("  %-20s %18s %18s\n", "component", "Em", "Tr");
             printf("  %-20s %18s %18s\n", "--------------------",
                    "------------------", "------------------");
             for (i = 0; i < m->n_nodes; i++)
-                printf("  %-20s %18.6g %18.6g\n", m->nodes[i].id, em[i], tr[i]);
+                if (def[i])
+                    printf("  %-20s %18.6g %18.6g\n", m->nodes[i].id, em[i], tr[i]);
+                else
+                    printf("  %-20s %18.6g %18s\n", m->nodes[i].id, em[i], "-");
+            printf("\n  transformity by pathway   (- where there is none, e.g. heat)\n");
+            for (i = 0; i < m->n_edges; i++) {
+                const gia_edge *e = &m->edges[i];
+                if (e->from < 0 || e->to < 0) continue;
+                printf("  %-20s -> %-20s ", m->nodes[e->from].id, m->nodes[e->to].id);
+                if (edef[i]) printf("%13.6g\n", etr[i]); else printf("%13s\n", "-");
+            }
             printf("\n  emergy created       %.6g\n", xs);
             if (xs > 0.0) {
                 printf("    Emergy is NOT conserved here, and that is correct:\n");
@@ -3537,7 +3682,7 @@ void gia_print_trajectories(const gia_model *m, int steps) {
                 printf("    make it a co-production and this becomes non-zero.\n");
             }
         }
-        free(em); free(tr);
+        free(em); free(tr); free(def); free(etr); free(edef);
 
         if (gia_system_is_closed(m)) {
             printf("  system              closed\n");
