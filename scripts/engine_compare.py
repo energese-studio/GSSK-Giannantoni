@@ -64,7 +64,9 @@ def read_csv(path):
     cols = {h: [] for h in head}
     for r in rows[1:]:
         for h, v in zip(head, r):
-            cols[h].append(float(v))
+            # An empty cell means there is no value: a _Tr where a component has
+            # no single transformity (IF-OUT-001).
+            cols[h].append(float(v) if v else None)
     return head, cols
 
 
