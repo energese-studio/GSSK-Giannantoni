@@ -84,7 +84,7 @@ their colours from **`web/energese.css`** — one copy in this repository, impor
 by `docs/.vitepress/theme/custom.css` and linked by `web/index.html`.
 
 `web/energese.css` is itself a **duplicate** of the canonical file in the
-`energese-project.github.io` repository. That is deliberate, and its header says
+`energese-studio.github.io` repository. That is deliberate, and its header says
 why: the demo has no build step, so consuming a published stylesheet would mean
 adding npm to a C99 kernel whose releases are archived and citable. The price is
 that drift is possible, so:
