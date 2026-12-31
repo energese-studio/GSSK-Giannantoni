@@ -2559,8 +2559,9 @@ static gia_status transformities(const gia_model *m, double t, const double *em,
             if (is_used_energy(m, e)) { heat += flow[i]; continue; }
             if (flow[i] <= 0.0 || is_back[i] == forward ||
                 e->out_mode == GIA_OUT_REPLICATE) continue;
-            /* Goods and money leaving one exchange share no unit to split. */
-            if (split > 0.0 && gia_node_carrier(m, e->to) != carrier) mixed = true;
+            /* Goods and money leaving one exchange share no unit to split. A
+             * component's own pathways all carry what it holds. */
+            if (split > 0.0 && m->nodes[a].is_module && gia_node_carrier(m, e->to) != carrier) mixed = true;
             carrier = gia_node_carrier(m, e->to);
             split += flow[i];
         }

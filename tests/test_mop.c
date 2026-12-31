@@ -1236,6 +1236,32 @@ static void test_em_worked_networks(void) {
     /* No product leaves, so what is stored is the product: 600 sej in 6 J. */
     RUN("a growing store", n_store, e_store, ((double[]){600,600,0}), ((double[]){60,100,0}));
 #undef RUN
+    /* A store feeding a store and a gate: 6 sej split over 2 J and
+     * 0.1 * 2 * 5 = 1 J, so 2 sej/J, and the gate passes its 1 J on at 2. */
+    {
+        gia_model m;
+        cJSON    *root;
+        double    tr[6];
+        bool      def[6];
+        int       good = 0;
+        if (load_seed("{\"nodes\":[{\"id\":\"sun\",\"type\":\"source\",\"value\":6.0,"
+                      "\"quality_input\":1.0},{\"id\":\"k\",\"type\":\"source\",\"value\":5.0},"
+                      "{\"id\":\"A\",\"type\":\"storage\",\"current_level\":2.0},"
+                      "{\"id\":\"B\",\"type\":\"storage\",\"current_level\":0.0},"
+                      "{\"id\":\"gate\",\"type\":\"interaction\",\"module\":{\"k\":0.1}},"
+                      "{\"id\":\"C\",\"type\":\"storage\",\"current_level\":0.0}],\"edges\":["
+                      "{\"source\":\"sun\",\"target\":\"A\",\"weight\":1.0},"
+                      "{\"source\":\"A\",\"target\":\"B\",\"weight\":1.0},"
+                      "{\"source\":\"A\",\"target\":\"gate\",\"role\":\"energy\"},"
+                      "{\"source\":\"k\",\"target\":\"gate\",\"role\":\"control\",\"use_ratio\":0},"
+                      "{\"source\":\"gate\",\"target\":\"C\"}],\"simulation_params\":{\"t_val\":1.0,"
+                      "\"derivative_order\":1,\"generative_mode\":false}}", &m, &root)) {
+            good = gia_transformity_at(&m, 0.0, tr, def, NULL, NULL, NULL) == GIA_OK &&
+                   def[2] && near_c(tr[2], 2.0, 1e-9) && def[4] && near_c(tr[4], 2.0, 1e-9);
+            gia_model_free(&m); cJSON_Delete(root);
+        }
+        ok("a store feeding both a store and a gate has one transformity", good);
+    }
     ok("gia_transformity_at: NULL model is GIA_E_ARG",
        gia_transformity_at(NULL, 0.0, NULL, NULL, NULL, NULL, NULL) == GIA_E_ARG);
 }
