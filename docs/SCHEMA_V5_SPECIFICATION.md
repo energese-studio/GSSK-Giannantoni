@@ -4,7 +4,7 @@
 - **Date**: 2026-10-05
 - **Replaces, once accepted**: [`SPECIFICATION.md`](SPECIFICATION.md) (v2.0),
   [`gssk-schema.md`](gssk-schema.md) (v2 prose) and `gssk.schema.json` v4, and
-  psde's `topology.json` v0.1 (`energese-project/psde`, `POC_SPECIFICATION.md` §2).
+  psde's `topology.json` v0.1 (`energese-studio/psde`, `POC_SPECIFICATION.md` §2).
 - **Builds on**: [ADR 0006](adr/0006-forcing-one-vocabulary-two-attachments.md) (forcing),
   [ADR 0012](adr/0012-where-a-law-lives.md) (a law lives where Odum draws it),
   [ADR 0013](adr/0013-module-roles-not-position.md) (roles, not position),
@@ -651,7 +651,7 @@ v5 is accepted when, with tests written first:
 ## 16. Open questions
 
 - **Where the spec lives.** This draft is in GSSK-Giannantoni. It targets the GSSK
-  kernel (`energese-project/GSSK`), whose published schema has external users. Its
+  kernel (`energese-studio/GSSK`), whose published schema has external users. Its
   migration policy (ADR 0001's "deprecate neither" balance) has to be decided there.
 - **Tree or flat graph.** Laws are written as nested trees here because they read like
   the expression they encode, and shared subexpressions have a home (signals). psde's

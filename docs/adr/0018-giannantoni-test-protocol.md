@@ -4,7 +4,7 @@
 - **Date**: 2026-10-09
 - **Task**: `adr-giannantoni-test-protocol`
 - **Depends on**: [ADR 0011](0011-two-engines-declared-lossy-projection.md) — two engines;
-  [PLAN.md](https://github.com/energese-project/GSSK-Giannantoni/blob/main/PLAN.md) §1 (loopholes B1–B12, guardrails G1–G7);
+  [PLAN.md](https://github.com/energese-studio/GSSK-Giannantoni/blob/main/PLAN.md) §1 (loopholes B1–B12, guardrails G1–G7);
   [docs/requirements/](../requirements/README.md) — the baseline and its V&V plan
 - **Precedes**: every W2–W8 code PR in PLAN.md §7
 

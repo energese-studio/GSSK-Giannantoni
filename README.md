@@ -1,9 +1,9 @@
 # GSSK-Giannantoni
 
-<!-- ZENODO: disabled until this repository has its own Zenodo record. This DOI is energese-project/GSSK's.
+<!-- ZENODO: disabled until this repository has its own Zenodo record. This DOI is energese-studio/GSSK's.
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22339312.svg)](https://doi.org/10.5281/zenodo.22339312)
 -->
-[![CI](https://github.com/energese-project/GSSK-Giannantoni/actions/workflows/deploy.yml/badge.svg)](https://github.com/energese-project/GSSK-Giannantoni/actions/workflows/deploy.yml)
+[![CI](https://github.com/energese-studio/GSSK-Giannantoni/actions/workflows/deploy.yml/badge.svg)](https://github.com/energese-studio/GSSK-Giannantoni/actions/workflows/deploy.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 [![Language: C99](https://img.shields.io/badge/language-C99-00599C.svg)](include/gssk.h)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20WebAssembly-lightgrey.svg)](#building)
@@ -21,7 +21,7 @@ Two C99 engines over Howard T. Odum's Energy Systems Language: the GSSK kernel, 
 >
 > Its network **trajectories remain the classical matrix exponential**, not an incipient solution. The harmony *constructor* is labelled `assumed`. Where the sources leave a point open, the reading taken is recorded in PLANLOG.md and pinned by a test. Every output is labelled `implemented`, `classical`, `assumed`, `proxy` or `illustrative` in its run report; [docs/giannantoni_assessment.md](docs/giannantoni_assessment.md#status-of-record-planmd-2) is the status of record, and PLAN.md §6 lists what the sources do not let it compute.
 
-Forked from [energese-project/GSSK](https://github.com/energese-project/GSSK) to pursue the Giannantoni framework independently. The C surface is carried over; the Swift, Python, JavaScript and web trees are not.
+Forked from [energese-studio/GSSK](https://github.com/energese-studio/GSSK) to pursue the Giannantoni framework independently. The C surface is carried over; the Swift, Python, JavaScript and web trees are not.
 
 A model is a JSON description of storages, sources, sinks and the pathways between them. GSSK integrates the resulting system of ordinary differential equations — Euler, RK4, or adaptive Dormand–Prince — and tracks several carriers independently over the same network: energy, material, money, information. Odum's symbol vocabulary is implemented as node primitives and composite archetypes, with emergy and transformity accounting over the same topology, and deterministic snapshot/replay for reproducible runs. The C API is the surface; WebAssembly is built from the same sources.
 
@@ -156,7 +156,7 @@ Nothing is published; the documentation is Markdown in this repository and GitHu
 ## NPM Installation (GitHub)
 
 ```bash
-npm install energese-project/GSSK-Giannantoni#dist
+npm install energese-studio/GSSK-Giannantoni#dist
 ```
 
 Installs the pre-compiled WASM binaries and TypeScript definitions.
@@ -191,7 +191,7 @@ If `tag-release` fails, use **Re-run jobs** on the same workflow run. If `main` 
 If you use GSSK in published work, please cite it. Citation metadata for this repository is in [CITATION.cff](CITATION.cff); GitHub renders it under **Cite this repository**.
 
 <!-- ZENODO: disabled until this repository has its own Zenodo record; the DOI
-below is energese-project/GSSK's. Restore with the new record's DOI.
+below is energese-studio/GSSK's. Restore with the new record's DOI.
 
 Zenodo reads CITATION.cff when minting each deposit.
 
@@ -207,7 +207,7 @@ The badge above resolves to the **concept DOI** — [10.5281/zenodo.22339312](ht
   author    = {Maud, Sholto},
   title     = {{GSSK} --- General Systems Simulation Kernel},
   year      = {2026},
-  url       = {https://github.com/energese-project/GSSK-Giannantoni}
+  url       = {https://github.com/energese-studio/GSSK-Giannantoni}
 }
 ```
 
