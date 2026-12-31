@@ -145,7 +145,7 @@ emergy created shall equal `(n − 1)·Em(u)`.
 Co-products from one process, when reunited, shall contribute the maximum and not the sum; emergy
 returning on a feedback pathway shall not be re-injected; independent inputs shall still sum.
 - **Source:** [02 p. 23 rule 4a, 4b]
-- **Verification:** T-EM-02 · **Priority:** Must · **Status:** implemented · **Task:** —
+- **Verification:** T-EM-02, T-EM-11, VAL-13 · **Priority:** Must · **Status:** implemented · **Task:** —
 
 ### FR-EM-004 — Interaction in steady state
 For an interaction whose inputs are all drawn, the product's emergy shall equal the sum of the drawn
@@ -191,6 +191,15 @@ Projecting a GSSK model shall carry `quality_input` on a source or constant, and
 pathway, taken from the pathway or else from its origin.
 - **Source:** `gssk.schema.json`; ADR 0011 (nothing is silently substituted); ADR 0023
 - **Verification:** T-EM-10 · **Priority:** Must · **Status:** implemented · **Task:** —
+
+### FR-EM-011 — Emergy is followed path by path
+The emergy a component receives shall be what arrives from each source along every path that visits no
+component twice, a split passing on its share and a co-product the whole. Over paths from one source,
+those that parted at a split shall sum and those that parted at a co-production shall contribute the
+largest; different sources shall sum. The result shall not depend on the order in which the model lists
+its components or pathways.
+- **Source:** Le Corre & Truffet 2012; ADR 0024
+- **Verification:** T-EM-11, VAL-13 · **Priority:** Must · **Status:** implemented · **Task:** —
 
 ### 2.3 Maximum Ordinality Principle
 
@@ -515,9 +524,10 @@ No library unit shall call `exit`, `abort` or `assert`-to-abort; every failure s
 ### NFR-LIM-001 — No silent truncation
 Exceeding any fixed limit shall be refused with `GIA_E_LIMIT`. (Defect at baseline: `combine_inflows`
 and `gia_emergy_at` in `src/engine.c` silently ignore a component's inflows beyond 64, and co-production
-masks beyond 64 components.)
+masks beyond 64 components.) A model whose loops hold more paths than `GIA_MAX_TRACK_STEPS` allows is
+refused in the same way (ADR 0024).
 - **Source:** BR-009
-- **Verification:** T-LIM-01 · **Priority:** Must · **Status:** implemented · **Task:** emergy-source-terms
+- **Verification:** T-LIM-01, T-EM-11 · **Priority:** Must · **Status:** implemented · **Task:** emergy-source-terms
 
 ### NFR-ROB-001 — Hostile seeds
 The `mop` block parser shall reject malformed input with an error and never crash; it shall be fuzzed

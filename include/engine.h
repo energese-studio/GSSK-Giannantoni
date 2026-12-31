@@ -64,10 +64,13 @@
 /* Branch cap for the n-et. The binary (duet) case is n = 2. */
 #define GIA_MAX_BRANCHES     16
 
-/* The emergy pass combines at most this many inflows into one node, and tracks
- * co-production ancestry across at most this many components; past either it
- * refuses with GIA_E_LIMIT rather than truncating (NFR-LIM-001). */
+/* The emergy pass takes at most this many inflows into one node, and at most
+ * this many components when any of them co-produces; past either it refuses with GIA_E_LIMIT rather than truncating (NFR-LIM-001). */
 #define GIA_MAX_INFLOWS      64
+/* Steps the emergy pass may take following paths round loops, per evaluation
+ * (ADR 0024). Eight components each feeding every other are within it; nine are
+ * not. */
+#define GIA_MAX_TRACK_STEPS  5000000L
 
 /* ================================================================== *
  * 1. Exponential form:  f(t) = e^phi(t)
@@ -609,22 +612,21 @@ bool gia_system_is_closed(const gia_model *m);
  *       excess, and it is where the accounting stops being conservative.
  *
  * Odum's fourth rule is that emergy is never counted twice within a system, and
- * it has two halves. Feedback is the first: emergy propagates from the sources
- * along the acyclic part of the graph, and an edge closing a cycle carries
- * quantity without re-injecting emergy already counted.
+ * it has two halves. Feedback is the first: emergy is followed from each source
+ * along every path that visits no component twice, so what returns to a
+ * component it has already passed through adds nothing there (ADR 0024).
  *
  * The second half is co-products REUNITING. If a process replicates, each
  * product carries the whole emergy — so when two such products later arrive at
  * the same component, adding them would count that emergy twice. Odum's rule is
- * to take the MAXIMUM across inputs that share a co-production ancestor, and to
- * sum only across inputs that do not.
+ * to take the MAXIMUM over paths from one source that parted at a co-production,
+ * and to sum over paths that parted at a split and over sources.
  *
  * Note what that is NOT. It is not a blanket maximum over a process's inputs.
  * Two genuinely independent sources feeding one process contribute independent
- * emergy and are summed; the maximum applies only where the shared ancestry
- * means the same emergy would otherwise be counted more than once. The engine
- * detects that ancestry rather than asking the modeller to declare it, because
- * whether two inflows share a co-production is a property of the graph.
+ * emergy and are summed; the maximum applies only where the same emergy would
+ * otherwise be counted more than once. The engine finds that from the paths
+ * rather than asking the modeller to declare it.
  *
  * The vocabulary is the neutral one from docs/emergy_synthesis.md --
  * `quality_input` on a source, `output_mode` of "partition" or "replicate" on
@@ -683,18 +685,19 @@ double gia_emergy_excess(const gia_model *m, double t);
  * interaction whose inputs are all drawn gives 0, since Em(y) = Em(u1) + Em(u2)
  * [02 Eq 3.9, 3.12, 3.15]. `node` must be a component or a module (a source,
  * sink or constant is not a process: GIA_E_ARG). A model past the emergy pass's
- * fixed limits -- more than GIA_MAX_INFLOWS inflows into one node, or more than
- * 64 components with a co-production -- is GIA_E_LIMIT (NFR-LIM-001). */
+ * fixed limits -- more than GIA_MAX_INFLOWS inflows into one node, more than
+ * 64 components with a co-production, or loops holding more paths than
+ * GIA_MAX_TRACK_STEPS -- is GIA_E_LIMIT (NFR-LIM-001). */
 gia_status gia_emergy_source_term(const gia_model *m, double t, int node,
                                   double *phi, const char **why);
 
 /* FR-MOP-008 (PLAN R8) — the emergy each pathway carries at t, by the emergy
  * pass's rules: a source's pathways carry flow x quality_input; a replicating
  * pathway carries its origin's whole empower; a partition carries the origin's
- * empower in proportion to its flow among the origin's outgoing pathways. A
- * used leg, heat to a sink, and a read control carry none. Unlike the pass's own accounting,
- * a pathway that closes a loop is not zeroed: it carries what rides on it.
- * carried has n_edges entries. GIA_E_LIMIT past the pass's limits;
+ * empower in proportion to its flow among the origin's outgoing pathways, one
+ * that closes a loop included. A used leg, heat to a sink, and a read control
+ * carry none. Because emergy is not counted twice, a component's empower can be
+ * less than the sum of what its inflows carry. carried has n_edges entries. GIA_E_LIMIT past the pass's limits;
  * GIA_E_NOMEM. */
 gia_status gia_emergy_carried(const gia_model *m, double t, double *carried, const char **why);
 

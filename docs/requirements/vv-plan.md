@@ -122,6 +122,7 @@ Columns: ID · Verifies · Level · Oracle / procedure · Mutation that must fai
 | T-EM-08 | FR-EM-001, FR-EM-008 | Integration | Eight worked networks, by hand from the four rules: each process's whole emergy goes to its products, a sink receives 0 | Give a sink a share | `test_mop.c` |
 | T-EM-09 | FR-EM-009 | Integration | The same networks: Tr = Em / product flow; unchanged when every stock is divided by 10; none for unequal co-products or a component with no product | Divide by the stock | `test_mop.c` |
 | T-EM-10 | FR-EM-010 | Integration | A GSSK model with `quality_input` 50 and a co-production, named on the pathways, on the origin, or through a gate: each product carries 50 | Drop either field | `test_mop.c` |
+| T-EM-11 | FR-EM-003, FR-EM-011, NFR-LIM-001 | Integration | 150 random networks of splits against a plain walk of every path; 300, half with co-products, unchanged when components and pathways are reordered; eight mutually connected components followed, nine `GIA_E_LIMIT` | Reuse a partial result inside a loop; drop the limit | `test_mop.c` |
 
 ### 7.3 Maximum Ordinality Principle
 
@@ -226,7 +227,7 @@ Columns: ID · Verifies · Level · Oracle / procedure · Mutation that must fai
 | VAL-10 | BR-003, FR-EM-008, FR-EM-009 | Validation | *Published equation.* Odum & Odum 2000 p. 396, a storage with depreciation, stepped to steady state: St = Stin (K1 + K2)/K2 = 400 | — | `test_mop.c` |
 | VAL-11 | BR-003, BR-008, FR-EM-008, FR-EM-009 | Validation | *Published numbers, peer-reviewed.* Odum 1988 Fig. 1: 2000, 2, 0.002 E3 J/day; 2000 E3 sej/day throughout; 1, 1000, 1 000 000 sej/J | — | `test_mop.c` |
 | VAL-12 | BR-003, BR-008, FR-EM-008, FR-EM-009 | Validation | *Published numbers, not peer-reviewed.* Odum 2007 as redrawn in Brown 2025 (preprint) Fig. 3: 500, 4.6E5, 6.8E5, 4.1E7 sej/J, to the two printed figures | — | `test_mop.c` |
-| VAL-13 | BR-003, BR-008, FR-EM-003 | Validation | *Published numbers, peer-reviewed.* Le Corre & Truffet 2012: Sec 5.1 200, Sec 5.2 500, App. B 100. Sec 5.3 and App. A are not reproduced (ADR 0023) | — | `test_mop.c` |
+| VAL-13 | BR-003, BR-008, FR-EM-003, FR-EM-011 | Validation | *Published numbers, peer-reviewed.* Le Corre & Truffet 2012: Sec 5.1 200, Sec 5.2 500, Sec 5.3 734.44, App. A 35, App. B 100 | Sum co-products | `test_mop.c` |
 
 ## 8. Entry and exit criteria
 

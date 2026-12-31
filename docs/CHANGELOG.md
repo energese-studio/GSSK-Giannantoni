@@ -15,6 +15,12 @@ All notable changes to GSSK are documented here. The format follows [Keep a Chan
 
   **Output changes.** `_Em` of a sink is 0. `_Em`, `_Tr` and `emergy_excess` change in any model with heat sinks, and so can the pathway the generative step chooses, which maximises total empower. A `_Tr` cell is empty where a component has no single transformity. An export drawn to a `sink` is read as heat: draw it to a storage. `gia_transformity_at` is new, and gives the transformity of each pathway as well as each component; the run report prints both.
 
+### Changed — emergy round loops in the Giannantoni engine
+
+- **Emergy is followed path by path from each source** ([ADR 0024](adr/0024-emergy-path-by-path.md)). The pass used to drop one pathway from each loop, found by walking the graph from the first component listed. Where paths cross inside a loop that lost emergy, and listing the same components in another order could change the answer. All five networks tested from Le Corre and Truffet (2012) now give the printed values, two of which did not before.
+
+  **Output changes**, only in models with loops. `_Em`, `_Tr` and `emergy_excess` can change, and so can the pathway the generative step chooses. Where a split feeds part of its output back, the emergy fed back no longer reaches the final product: Brown and Herendeen's (1996) Fig. 8b gives 200 sej, the track-summing answer, and not 500. A model whose loops hold too many paths to follow (nine components each feeding every other) is refused with `GIA_E_LIMIT` and has empty emergy cells.
+
 ### Added
 
 ---

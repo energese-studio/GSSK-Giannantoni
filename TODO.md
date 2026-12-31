@@ -691,11 +691,12 @@ general-purpose ODE library. The wedge is:
       block in the terminal summary.
 - [x] Heat to a sink carries no emergy, transformity is per unit of energy flow, and the projection
       keeps `quality_input` and `output_mode` (ADR 0023).
-- [ ] Emergy per path (track summing), so that a network whose paths cross inside a loop matches Le
-      Corre & Truffet 2012 Sec 5.3 and App. A and no result depends on node order (ADR 0023,
-      "What this does not decide").
+- [x] Emergy per path (track summing), so that a network whose paths cross inside a loop matches Le
+      Corre & Truffet 2012 Sec 5.3 and App. A and no result depends on node order (ADR 0024).
+- [ ] Check ADR 0024 against Tennenbaum's 1988 thesis and Le Corre, Truffet & Lahlou 2015, neither of
+      which had been read when it was written.
 - [x] The **max** co-product rule, as Odum's fourth rule: inflows that share a co-production
-      ancestor take the maximum, and independent inflows sum (`combine_inflows`; VAL-03 checks all
+      ancestor take the maximum, and independent inflows sum (now `track_share`; VAL-03 checks all
       four rules through the network engine). "MAX of every input" was a misreading: it would
       undercount independent sources.
 - [x] Carriers as a first-class concept, so goods and money are checked for
