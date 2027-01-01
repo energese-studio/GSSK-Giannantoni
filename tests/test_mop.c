@@ -1531,6 +1531,116 @@ static void test_em_tracks(void) {
     }
 }
 
+/* Tennenbaum 1988, M.S. thesis, University of Florida, Appendix II, lines
+ * 400-500 and 3030-3630: the "acyclic source requirements" MRG(j, 1) of each
+ * component, for inputs bb and flows x, transcribed from the printed BASIC.
+ * Arrays keep the printed names. No storage change or export (DS and TM are 0). */
+#define T88_MAX 7
+static void tennenbaum_1988(int n, const double *bb, double x[][T88_MAX], double *mrg) {
+    double aa[T88_MAX][T88_MAX], abc[T88_MAX][T88_MAX], tt[T88_MAX][T88_MAX], dd[T88_MAX][T88_MAX];
+    int    f, g, h, i, j, k;
+    for (i = 0; i < n; i++) {
+        double cc = 0.0;
+        for (j = 0; j < n; j++) cc += x[i][j];
+        for (j = 0; j < n; j++) aa[i][j] = cc > 0.0 ? x[i][j] / cc : 0.0;
+        mrg[i] = bb[i];
+    }
+    for (g = 0; g < n; g++)
+        for (f = 0; f < n; f++) {
+            if (f == g) continue;
+            mrg[f] += bb[g] * aa[g][f];
+            for (i = 0; i < n; i++)
+                for (j = 0; j < n; j++) {
+                    tt[i][j]  = i == j;
+                    abc[i][j] = (i == g || i == j || i == f || j == f) ? 0.0 : aa[i][j];
+                }
+            for (h = 1; h <= n - 2; h++) {
+                for (i = 0; i < n; i++)
+                    for (j = 0; j < n; j++)
+                        for (k = 0, dd[i][j] = 0.0; k < n; k++) dd[i][j] += tt[i][k] * abc[k][j];
+                for (i = 0; i < n; i++) mrg[f] += bb[i] * dd[i][g] * aa[g][f];
+                for (i = 0; i < n; i++)
+                    for (j = 0; j < n; j++)
+                        tt[i][j] = (i == g || i == j || i == f || j == f) ? 0.0 : dd[i][j];
+            }
+        }
+}
+
+/* The engine's Em for the same inputs and flows; sources are added for bb. */
+static int engine_requirements(int n, const double *bb, double x[][T88_MAX], double *em) {
+    static const char *const id[] = { "a","b","c","d","e","f","g" };
+    static const char *const src[] = { "sa","sb","sc","sd","se","sf","sg" };
+    em_node   nd[2 * T88_MAX];
+    em_edge   e[T88_MAX * (T88_MAX + 1)];
+    gia_model m;
+    cJSON    *root;
+    int       i, j, nn = n, ne = 0, good;
+    for (i = 0; i < n; i++) {
+        nd[i].id = id[i]; nd[i].quality = 0.0;
+        for (j = 0; j < n; j++)
+            if (x[i][j] > 0.0) {
+                e[ne].from = id[i]; e[ne].to = id[j]; e[ne].flow = x[i][j]; e[ne++].replicate = 0;
+            }
+    }
+    for (i = 0; i < n; i++)
+        if (bb[i] > 0.0) {
+            nd[nn].id = src[i]; nd[nn++].quality = bb[i];
+            e[ne].from = src[i]; e[ne].to = id[i]; e[ne].flow = 1.0; e[ne++].replicate = 0;
+        }
+    if (!steady_net(nd, nn, e, ne, 1e6, &m, &root)) return 0;
+    good = gia_emergy_at(&m, 0.0, em, NULL);
+    gia_model_free(&m); cJSON_Delete(root);
+    return good;
+}
+
+/* Source: Tennenbaum 1988, Appendix II. MATCHES A PUBLISHED PROGRAM, on
+ * networks of splits: it has no co-products. It agrees to five components.
+ * From six it can also count routes that pass twice through a component in the
+ * middle, because line 3500 removes only returns to the route's start; the last
+ * case shows why the engine does not copy that. */
+/* Verifies: BR-003, FR-EM-003, FR-EM-011 (VAL-14) */
+static void test_val_tennenbaum_1988(void) {
+    double bb[T88_MAX], x[T88_MAX][T88_MAX], mrg[T88_MAX], em[2 * T88_MAX];
+    double with_idle = 0.0, without = 0.0;
+    int    trial, i, j, n, bad = 0, engine_same = 1;
+
+    printf("\n[VAL-14] Tennenbaum 1988, Appendix II: acyclic source requirements\n");
+    memset(x, 0, sizeof x); memset(bb, 0, sizeof bb);
+    bb[0] = 400; bb[1] = 100; x[0][1] = 1; x[1][0] = 0.6; x[1][2] = 0.4;
+    tennenbaum_1988(3, bb, x, mrg);
+    ok("a split that feeds back: the 1988 program gives 460, 500, 200",
+       near_c(mrg[0], 460, 1e-12) && near_c(mrg[1], 500, 1e-12) && near_c(mrg[2], 200, 1e-12));
+    ok("  and so does the engine", engine_requirements(3, bb, x, em) &&
+       near_c(em[0], 460, 1e-9) && near_c(em[1], 500, 1e-9) && near_c(em[2], 200, 1e-9));
+
+    srand(19880610);
+    for (trial = 0; trial < 300; trial++) {
+        n = 3 + trial % 3;
+        memset(x, 0, sizeof x); memset(bb, 0, sizeof bb);
+        for (i = 0; i < n; i++) {
+            bb[i] = i == 0 || rand() % 3 == 0 ? 100.0 * (1 + rand() % 4) : 0.0;
+            for (j = 0; j < n; j++)
+                if (i != j && rand() % 5 < 2) x[i][j] = 1 + rand() % 9;
+        }
+        tennenbaum_1988(n, bb, x, mrg);
+        if (!engine_requirements(n, bb, x, em)) { bad++; continue; }
+        for (i = 0; i < n; i++) if (!near_c(em[i], mrg[i], 1e-9)) bad++;
+    }
+    ok("300 random networks of 3 to 5 components: the same", bad == 0);
+
+    /* a -> b <-> c -> d -> e: half of c's output feeds back, so e receives 50. */
+    for (n = 5; n <= 7; n += 2) {
+        memset(x, 0, sizeof x); memset(bb, 0, sizeof bb);
+        bb[0] = 100; x[0][1] = x[1][2] = x[2][1] = x[2][3] = x[3][4] = 1;
+        tennenbaum_1988(n, bb, x, mrg);
+        *(n == 5 ? &without : &with_idle) = mrg[4];
+        if (!engine_requirements(n, bb, x, em) || !near_c(em[4], 50, 1e-9)) engine_same = 0;
+    }
+    ok("two idle components move the 1988 program from 50 to 75", near_c(without, 50, 1e-12) &&
+                                                            near_c(with_idle, 75, 1e-12));
+    ok("  and leave the engine at 50", engine_same);
+}
+
 /* Oracle: rules 1-3 by hand on a GSSK-schema model. The sun (2 at transformity
  * 50) sends 0.5 * 2 = 1 into A: Em(A) = 50. A co-produces B and C, so each
  * carries 50, not a share. Before FR-EM-010 every emergy here was 0 and the
@@ -3481,6 +3591,7 @@ int main(void) {
     test_val_published_chains();
     test_val_le_corre_truffet();
     test_em_tracks();
+    test_val_tennenbaum_1988();
     test_em_projection();
     test_em_limits();
     test_em_ordinal_forms();

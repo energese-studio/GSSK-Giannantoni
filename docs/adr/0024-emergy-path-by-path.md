@@ -1,6 +1,6 @@
 # ADR 0024 — Emergy is followed path by path from each source
 
-- **Status**: proposed
+- **Status**: accepted
 - **Date**: 2026-12-30
 - **Depends on**: [ADR 0018](0018-giannantoni-test-protocol.md) — oracles are equations or printed
   numbers; [ADR 0023](0023-heat-transformity-and-the-projection.md) — what carries emergy
@@ -26,13 +26,19 @@ the published one, and listing the same components in another order could change
   method, emergy/co-emergy. That method solves a linear system and assigns the final product all the
   source emergy.
 
+- **Tennenbaum (1988, M.S. thesis, University of Florida), Appendix II, pp. 122-127**, read after this
+  was decided, prints a BASIC program that reports two numbers for each component: "acyclic" and "total"
+  source requirements. For the Fig. 8b network they are 200 and 500 for the final product, so both
+  answers are in the thesis. The program has splits only, no co-products.
+
 ### What was not read
 
-Tennenbaum's 1988 thesis, where track summing originates, is known here only through the papers above.
-So are Tennenbaum's 2015 "Emergy and co-emergy" (abstract only) and Le Corre, Truffet and Lahlou (2015).
+Only Appendix II of Tennenbaum's 1988 thesis was available, not the chapters that define the method.
+Tennenbaum's 2015 "Emergy and co-emergy" (abstract only) and Le Corre, Truffet and Lahlou (2015) are
+known only through the papers above.
 Brown and Herendeen (1996) and Le Corre and Truffet (2012) were read as text extracted from the PDFs, not
-from the page images. The method here is Le Corre and Truffet's. Calling it Tennenbaum's rests on their
-account of it.
+from the page images. The method here is Le Corre and Truffet's. On
+networks of splits it is Tennenbaum's acyclic source requirement, with the difference below.
 
 ## Decision
 
@@ -61,6 +67,18 @@ account of it.
 - The limits of 64 inflows, and of 64 components with a co-production, belonged to the old pass. They are
   kept here so that this change does not also widen what is accepted.
 
+## Where this differs from Tennenbaum's 1988 program
+
+Transcribed and run on random networks of splits, the program agrees with the engine on every network of
+three to five components. From six components it can give more. Line 3500 removes routes that return to
+their starting component, but not routes that pass twice through a component in the middle, and it
+follows routes of up to N - 1 steps, where N is the number of components. So its answer can change when a
+component connected to nothing is added: for `a -> b <-> c -> d -> e` with half of c fed back, e has 50,
+and 75 once two idle components are present. The engine gives 50 both times.
+
+Whether the program was meant to do this cannot be said from the appendix. The engine keeps the strict
+rule, which is the one Le Corre and Truffet state and their printed numbers confirm (VAL-13).
+
 ## Verification
 
 | Le Corre and Truffet 2012 | Printed | Before | Now |
@@ -73,4 +91,5 @@ account of it.
 
 VAL-13 checks these *published numbers*. T-EM-11 follows the *published definition* on random networks: a
 plain walk of every path, which shares no partial results and knows nothing of loops, has to agree, and
-reordering the model has to change nothing.
+reordering the model has to change nothing. VAL-14 checks the engine against Tennenbaum's *published
+program*, and pins the difference described above.
