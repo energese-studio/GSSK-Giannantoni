@@ -693,8 +693,8 @@ general-purpose ODE library. The wedge is:
       keeps `quality_input` and `output_mode` (ADR 0023).
 - [x] Emergy per path (track summing), so that a network whose paths cross inside a loop matches Le
       Corre & Truffet 2012 Sec 5.3 and App. A and no result depends on node order (ADR 0024).
-- [ ] Check ADR 0024 against Tennenbaum's 1988 thesis and Le Corre, Truffet & Lahlou 2015, neither of
-      which had been read when it was written.
+- [x] Check ADR 0024 against the program in Tennenbaum's 1988 thesis, Appendix II (VAL-14).
+- [ ] Check ADR 0024 against the thesis's chapters and Le Corre, Truffet & Lahlou 2015, not yet read.
 - [x] The **max** co-product rule, as Odum's fourth rule: inflows that share a co-production
       ancestor take the maximum, and independent inflows sum (now `track_share`; VAL-03 checks all
       four rules through the network engine). "MAX of every input" was a misreading: it would

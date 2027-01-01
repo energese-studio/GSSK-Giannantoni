@@ -8,6 +8,8 @@ All notable changes to GSSK are documented here. The format follows [Keep a Chan
 
 ### Added
 
+- **A validation test against Tennenbaum's 1988 program** (VAL-14). The BASIC program in Appendix II of the thesis, transcribed, gives the same acyclic source requirements as the Giannantoni engine on networks of splits up to five components. [ADR 0024](adr/0024-emergy-path-by-path.md) records why larger ones can differ. No output changes.
+
 ---
 
 ## [6.0.4] — 2026-12-31

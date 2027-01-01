@@ -145,7 +145,7 @@ emergy created shall equal `(n − 1)·Em(u)`.
 Co-products from one process, when reunited, shall contribute the maximum and not the sum; emergy
 returning on a feedback pathway shall not be re-injected; independent inputs shall still sum.
 - **Source:** [02 p. 23 rule 4a, 4b]
-- **Verification:** T-EM-02, T-EM-11, VAL-13 · **Priority:** Must · **Status:** implemented · **Task:** —
+- **Verification:** T-EM-02, T-EM-11, VAL-13, VAL-14 · **Priority:** Must · **Status:** implemented · **Task:** —
 
 ### FR-EM-004 — Interaction in steady state
 For an interaction whose inputs are all drawn, the product's emergy shall equal the sum of the drawn
@@ -198,8 +198,8 @@ component twice, a split passing on its share and a co-product the whole. Over p
 those that parted at a split shall sum and those that parted at a co-production shall contribute the
 largest; different sources shall sum. The result shall not depend on the order in which the model lists
 its components or pathways.
-- **Source:** Le Corre & Truffet 2012; ADR 0024
-- **Verification:** T-EM-11, VAL-13 · **Priority:** Must · **Status:** implemented · **Task:** —
+- **Source:** Le Corre & Truffet 2012; for splits, Tennenbaum 1988 Appendix II; ADR 0024
+- **Verification:** T-EM-11, VAL-13, VAL-14 · **Priority:** Must · **Status:** implemented · **Task:** —
 
 ### 2.3 Maximum Ordinality Principle
 

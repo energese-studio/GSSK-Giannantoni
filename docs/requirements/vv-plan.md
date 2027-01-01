@@ -228,6 +228,7 @@ Columns: ID · Verifies · Level · Oracle / procedure · Mutation that must fai
 | VAL-11 | BR-003, BR-008, FR-EM-008, FR-EM-009 | Validation | *Published numbers, peer-reviewed.* Odum 1988 Fig. 1: 2000, 2, 0.002 E3 J/day; 2000 E3 sej/day throughout; 1, 1000, 1 000 000 sej/J | — | `test_mop.c` |
 | VAL-12 | BR-003, BR-008, FR-EM-008, FR-EM-009 | Validation | *Published numbers, not peer-reviewed.* Odum 2007 as redrawn in Brown 2025 (preprint) Fig. 3: 500, 4.6E5, 6.8E5, 4.1E7 sej/J, to the two printed figures | — | `test_mop.c` |
 | VAL-13 | BR-003, BR-008, FR-EM-003, FR-EM-011 | Validation | *Published numbers, peer-reviewed.* Le Corre & Truffet 2012: Sec 5.1 200, Sec 5.2 500, Sec 5.3 734.44, App. A 35, App. B 100 | Sum co-products | `test_mop.c` |
+| VAL-14 | BR-003, FR-EM-003, FR-EM-011 | Validation | *Published program.* Tennenbaum 1988 (M.S. thesis) Appendix II, acyclic source requirements: 460, 500, 200 for a split that feeds back, and 300 random split networks of 3 to 5 components. From six components the program can repeat a component mid-route; the engine does not (ADR 0024) | Reuse a partial result inside a loop | `test_mop.c` |
 
 ## 8. Entry and exit criteria
 
