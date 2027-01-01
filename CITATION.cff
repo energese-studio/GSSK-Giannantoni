@@ -21,8 +21,8 @@ keywords:
 repository-code: "https://github.com/energese-studio/GSSK"
 url: "https://energese-studio.github.io/GSSK/"
 license: MIT
-version: "6.0.4"
-date-released: "2026-12-31"
+version: "6.0.5"
+date-released: "2027-01-01"
 # ZENODO: disabled until this repository has its own Zenodo record; this DOI
 # is energese-studio/GSSK's. Restore with the new record's concept DOI.
 # doi: 10.5281/zenodo.22339312
